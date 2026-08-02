@@ -1,0 +1,18 @@
+FROM nginx:alpine
+
+COPY gateway/nginx.conf.template /etc/nginx/templates/default.conf.template
+
+ENV PORT=10000
+ENV IDENTITY_SERVICE_URL=http://caredrive-identity-service:10000
+ENV DRIVER_SERVICE_URL=http://caredrive-driver-service:10000
+ENV SCREENING_SERVICE_URL=http://caredrive-screening-service:10000
+ENV VISION_SERVICE_URL=http://caredrive-vision-service:10000
+ENV SYNC_SERVICE_URL=http://caredrive-sync-service:10000
+ENV TELEMETRY_SERVICE_URL=http://caredrive-telemetry-service:10000
+ENV NOTIFICATION_SERVICE_URL=http://caredrive-notification-service:10000
+ENV STORAGE_SERVICE_URL=http://caredrive-storage-service:10000
+ENV AUDIT_SERVICE_URL=http://caredrive-audit-service:10000
+
+EXPOSE 10000
+
+CMD ["nginx", "-g", "daemon off;"]
