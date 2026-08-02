@@ -1,4 +1,11 @@
 services:
+  # 0. API Gateway (Nginx Reverse Proxy & Entrypoint Unifié)
+  - type: web
+    name: caredrive-api-gateway
+    env: docker
+    dockerfilePath: Dockerfile.gateway
+    plan: free
+
   # 1. Identity Service (Authentification & Keycloak IAM)
   - type: web
     name: caredrive-identity-service

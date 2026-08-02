@@ -1,0 +1,104 @@
+worker_processes auto;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    include       /etc/nginx/mime.types;
+    default_type  application/octet-stream;
+    sendfile        on;
+    keepalive_timeout 65;
+
+    server {
+        listen ${PORT};
+        server_name localhost;
+
+        # Health check route for Render
+        location /health {
+            default_type application/json;
+            return 200 '{"status":"UP","gateway":"caredrive-api-gateway"}';
+        }
+
+        # 1. Identity Service
+        location /api/v1/identity/ {
+            proxy_pass ${IDENTITY_SERVICE_URL}/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        # 2. Driver Service
+        location /api/v1/drivers/ {
+            proxy_pass ${DRIVER_SERVICE_URL}/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        # 3. Screening Service
+        location /api/v1/screenings/ {
+            proxy_pass ${SCREENING_SERVICE_URL}/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        # 4. Vision Service
+        location /api/v1/vision/ {
+            proxy_pass ${VISION_SERVICE_URL}/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        # 5. Sync Service
+        location /api/v1/sync/ {
+            proxy_pass ${SYNC_SERVICE_URL}/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        # 6. Telemetry Service
+        location /api/v1/telemetry/ {
+            proxy_pass ${TELEMETRY_SERVICE_URL}/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        # 7. Notification Service
+        location /api/v1/notifications/ {
+            proxy_pass ${NOTIFICATION_SERVICE_URL}/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        # 8. Storage Service
+        location /api/v1/storage/ {
+            proxy_pass ${STORAGE_SERVICE_URL}/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
+        # 9. Audit Service
+        location /api/v1/audit/ {
+            proxy_pass ${AUDIT_SERVICE_URL}/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+    }
+}
