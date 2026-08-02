@@ -1,0 +1,12 @@
+FROM maven:3.9.6-eclipse-temurin-17 AS builder
+WORKDIR /app
+COPY pom.xml .
+COPY . .
+RUN mvn clean package -DskipTests -pl telemetry-service -am
+
+FROM eclipse-temurin:17-jre-alpine
+WORKDIR /app
+COPY --from=builder /app/telemetry-service/target/*.jar app.jar
+ENV PORT=10000
+EXPOSE 10000
+CMD ["sh", "-c", "java -Xms128m -Xmx320m -XX:+UseG1GC -Djava.security.egd=file:/dev/./urandom -Dserver.port=$PORT -jar app.jar"]
