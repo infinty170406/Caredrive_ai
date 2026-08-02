@@ -7,6 +7,6 @@ RUN mvn clean package -DskipTests -pl screening-service -am
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
 COPY --from=builder /app/screening-service/target/*.jar app.jar
-ENV PORT=8080
-EXPOSE 8080
-CMD ["sh", "-c", "java -Dserver.port=$PORT -jar app.jar"]
+ENV PORT=10000
+EXPOSE 10000
+CMD ["sh", "-c", "java -Xms128m -Xmx320m -XX:+UseG1GC -Djava.security.egd=file:/dev/./urandom -Dserver.port=$PORT -jar app.jar"]
