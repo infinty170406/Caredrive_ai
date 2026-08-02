@@ -9,4 +9,4 @@ WORKDIR /app
 COPY --from=builder /app/sync-service/target/*.jar app.jar
 ENV PORT=10000
 EXPOSE 10000
-CMD ["sh", "-c", "java -Xms128m -Xmx320m -XX:+UseG1GC -Djava.security.egd=file:/dev/./urandom -Dserver.port=$PORT -jar app.jar"]
+CMD ["sh", "-c", "java -XX:+TieredCompilation -XX:TieredStopAtLevel=1 -Xms128m -Xmx320m -Djava.security.egd=file:/dev/./urandom -Dserver.port=$PORT -jar app.jar"]
