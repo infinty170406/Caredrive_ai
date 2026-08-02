@@ -2,5 +2,6 @@ com/caredrive/identity/IdentityServiceApplication.class
 com/caredrive/identity/config/LocalRedisFallbackConfig.class
 com/caredrive/identity/config/SecurityConfig.class
 com/caredrive/identity/config/LocalRedisFallbackConfig$1.class
+com/caredrive/identity/config/LocalRedisFallbackConfig$2.class
 com/caredrive/identity/api/v1/AuthController$TokenRevocationRequest.class
 com/caredrive/identity/api/v1/AuthController.class

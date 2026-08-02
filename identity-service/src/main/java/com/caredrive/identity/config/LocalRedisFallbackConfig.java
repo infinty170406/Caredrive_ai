@@ -1,6 +1,7 @@
 package com.caredrive.identity.config;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
@@ -20,7 +21,29 @@ public class LocalRedisFallbackConfig {
 
     @Bean
     @Primary
-    public StringRedisTemplate stringRedisTemplate(RedisConnectionFactory connectionFactory) {
+    public StringRedisTemplate stringRedisTemplate(ObjectProvider<RedisConnectionFactory> connectionFactoryProvider) {
+        RedisConnectionFactory connectionFactory = connectionFactoryProvider.getIfAvailable();
+
+        if (connectionFactory == null) {
+            log.info("Aucun RedisConnectionFactory présent. Activation du StringRedisTemplate 100% In-Memory Fallback.");
+            return new StringRedisTemplate() {
+                @Override
+                public Boolean hasKey(String key) {
+                    return inMemoryStore.containsKey(key);
+                }
+
+                @Override
+                public Boolean delete(String key) {
+                    return inMemoryStore.remove(key) != null;
+                }
+
+                @Override
+                public ValueOperations<String, String> opsForValue() {
+                    return createInMemoryValueOperations();
+                }
+            };
+        }
+
         return new StringRedisTemplate(connectionFactory) {
             @Override
             public Boolean hasKey(String key) {
@@ -34,32 +57,54 @@ public class LocalRedisFallbackConfig {
 
             @Override
             public ValueOperations<String, String> opsForValue() {
-                ValueOperations<String, String> realOps = super.opsForValue();
-                return (ValueOperations<String, String>) Proxy.newProxyInstance(
-                    ValueOperations.class.getClassLoader(),
-                    new Class<?>[]{ValueOperations.class},
-                    (proxy, method, args) -> {
-                        try {
-                            return method.invoke(realOps, args);
-                        } catch (Exception e) {
-                            String methodName = method.getName();
-                            log.warn("Redis non disponible (méthode {}), bascule automatique en mémoire locale.", methodName);
-                            if ("set".equals(methodName)) {
-                                if (args != null && args.length >= 2) {
-                                    inMemoryStore.put(String.valueOf(args[0]), String.valueOf(args[1]));
-                                }
-                                return null;
-                            } else if ("get".equals(methodName)) {
-                                if (args != null && args.length >= 1) {
-                                    return inMemoryStore.get(String.valueOf(args[0]));
-                                }
-                                return null;
+                try {
+                    ValueOperations<String, String> realOps = super.opsForValue();
+                    return (ValueOperations<String, String>) Proxy.newProxyInstance(
+                        ValueOperations.class.getClassLoader(),
+                        new Class<?>[]{ValueOperations.class},
+                        (proxy, method, args) -> {
+                            try {
+                                return method.invoke(realOps, args);
+                            } catch (Exception e) {
+                                return handleInMemory(method.getName(), args);
                             }
-                            return null;
                         }
-                    }
-                );
+                    );
+                } catch (Exception e) {
+                    return createInMemoryValueOperations();
+                }
             }
         };
+    }
+
+    @SuppressWarnings("unchecked")
+    private ValueOperations<String, String> createInMemoryValueOperations() {
+        return (ValueOperations<String, String>) Proxy.newProxyInstance(
+            ValueOperations.class.getClassLoader(),
+            new Class<?>[]{ValueOperations.class},
+            (proxy, method, args) -> handleInMemory(method.getName(), args)
+        );
+    }
+
+    private Object handleInMemory(String methodName, Object[] args) {
+        log.warn("Stockage Redis local (méthode {}).", methodName);
+        if ("set".equals(methodName)) {
+            if (args != null && args.length >= 2) {
+                inMemoryStore.put(String.valueOf(args[0]), String.valueOf(args[1]));
+            }
+            return null;
+        } else if ("get".equals(methodName)) {
+            if (args != null && args.length >= 1) {
+                return inMemoryStore.get(String.valueOf(args[0]));
+            }
+            return null;
+        } else if ("setIfAbsent".equals(methodName)) {
+            if (args != null && args.length >= 2) {
+                String prev = inMemoryStore.putIfAbsent(String.valueOf(args[0]), String.valueOf(args[1]));
+                return prev == null;
+            }
+            return false;
+        }
+        return null;
     }
 }
