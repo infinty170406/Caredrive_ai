@@ -1,0 +1,81 @@
+_format_version: "3.0"
+_transform: true
+
+services:
+  - name: identity-service
+    url: http://identity-service:8081
+    routes:
+      - name: identity-route
+        paths:
+          - /api/v1/auth
+        strip_path: false
+
+  - name: driver-service
+    url: http://driver-service:8082
+    routes:
+      - name: driver-route
+        paths:
+          - /api/v1/drivers
+        strip_path: false
+
+  - name: screening-service
+    url: http://screening-service:8083
+    routes:
+      - name: screening-route
+        paths:
+          - /api/v1/screenings
+        strip_path: false
+
+  - name: vision-service
+    url: http://vision-service:8084
+    routes:
+      - name: vision-route
+        paths:
+          - /api/v1/vision
+        strip_path: false
+
+  - name: sync-service
+    url: http://sync-service:8085
+    routes:
+      - name: sync-route
+        paths:
+          - /api/v1/sync
+        strip_path: false
+
+  - name: telemetry-service
+    url: http://telemetry-service:8086
+    routes:
+      - name: telemetry-route
+        paths:
+          - /api/v1/telemetry
+        strip_path: false
+
+  - name: notification-service
+    url: http://notification-service:8087
+    routes:
+      - name: notification-route
+        paths:
+          - /api/v1/notifications
+        strip_path: false
+
+  - name: storage-service
+    url: http://storage-service:8088
+    routes:
+      - name: storage-route
+        paths:
+          - /api/v1/storage
+        strip_path: false
+
+  - name: audit-service
+    url: http://audit-service:8089
+    routes:
+      - name: audit-route
+        paths:
+          - /api/v1/audit
+        strip_path: false
+
+plugins:
+  - name: rate-limiting
+    config:
+      minute: 100
+      policy: local
