@@ -1,5 +1,6 @@
 FROM maven:3.9.6-eclipse-temurin-17 AS builder
 WORKDIR /app
+ENV MAVEN_OPTS="-Xms64m -Xmx256m"
 COPY . .
 RUN mvn clean package -DskipTests -pl telemetry-service -am --no-transfer-progress
 
