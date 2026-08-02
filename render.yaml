@@ -3,54 +3,26 @@ services:
   - type: web
     name: caredrive-identity-service
     env: docker
-    dockerfilePath: Dockerfile
-    dockerContext: .
-    dockerBuildArgs:
-      SERVICE_NAME: identity-service
+    dockerfilePath: Dockerfile.identity
     plan: free
-    region: frankfurt
-    envVars:
-      - key: PORT
-        value: 10000
 
   # 2. Driver Service (Gestion des conducteurs & CNI)
   - type: web
     name: caredrive-driver-service
     env: docker
-    dockerfilePath: Dockerfile
-    dockerContext: .
-    dockerBuildArgs:
-      SERVICE_NAME: driver-service
+    dockerfilePath: Dockerfile.driver
     plan: free
-    region: frankfurt
-    envVars:
-      - key: PORT
-        value: 10000
 
   # 3. Screening Service (Examens & Dépistages IA)
   - type: web
     name: caredrive-screening-service
     env: docker
-    dockerfilePath: Dockerfile
-    dockerContext: .
-    dockerBuildArgs:
-      SERVICE_NAME: screening-service
+    dockerfilePath: Dockerfile.screening
     plan: free
-    region: frankfurt
-    envVars:
-      - key: PORT
-        value: 10000
 
   # 4. Sync Service (Synchronisation Offline/Cloud)
   - type: web
     name: caredrive-sync-service
     env: docker
-    dockerfilePath: Dockerfile
-    dockerContext: .
-    dockerBuildArgs:
-      SERVICE_NAME: sync-service
+    dockerfilePath: Dockerfile.sync
     plan: free
-    region: frankfurt
-    envVars:
-      - key: PORT
-        value: 10000
