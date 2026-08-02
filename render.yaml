@@ -2,69 +2,69 @@ services:
   # 0. API Gateway (Nginx Reverse Proxy & Entrypoint Unifié)
   - type: web
     name: caredrive-api-gateway
-    env: docker
+    runtime: docker
     dockerfilePath: Dockerfile.gateway
     plan: free
 
   # 1. Identity Service (Authentification & Keycloak IAM)
   - type: web
     name: caredrive-identity-service
-    env: docker
+    runtime: docker
     dockerfilePath: Dockerfile.identity
     plan: free
 
   # 2. Driver Service (Gestion des conducteurs & CNI)
   - type: web
     name: caredrive-driver-service
-    env: docker
+    runtime: docker
     dockerfilePath: Dockerfile.driver
     plan: free
 
   # 3. Screening Service (Examens & Dépistages IA)
   - type: web
     name: caredrive-screening-service
-    env: docker
+    runtime: docker
     dockerfilePath: Dockerfile.screening
     plan: free
 
   # 4. Vision Service (Traitement d'images & IA Optométrique)
   - type: web
     name: caredrive-vision-service
-    env: docker
+    runtime: docker
     dockerfilePath: Dockerfile.vision
     plan: free
 
   # 5. Sync Service (Synchronisation Offline/Cloud Broker)
   - type: web
     name: caredrive-sync-service
-    env: docker
+    runtime: docker
     dockerfilePath: Dockerfile.sync
     plan: free
 
   # 6. Telemetry Service (Métriques et Télémesure)
   - type: web
     name: caredrive-telemetry-service
-    env: docker
+    runtime: docker
     dockerfilePath: Dockerfile.telemetry
     plan: free
 
   # 7. Notification Service (Push Notifications & Alertes)
   - type: web
     name: caredrive-notification-service
-    env: docker
+    runtime: docker
     dockerfilePath: Dockerfile.notification
     plan: free
 
   # 8. Storage Service (Gestion des Documents & Certificats PDF)
   - type: web
     name: caredrive-storage-service
-    env: docker
+    runtime: docker
     dockerfilePath: Dockerfile.storage
     plan: free
 
   # 9. Audit Service (Audit Légal & Logs Anti-Triche)
   - type: web
     name: caredrive-audit-service
-    env: docker
+    runtime: docker
     dockerfilePath: Dockerfile.audit
     plan: free
