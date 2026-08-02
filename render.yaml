@@ -2,11 +2,9 @@ services:
   # 1. Identity Service (Authentification & Keycloak IAM)
   - type: web
     name: caredrive-identity-service
-    env: docker
-    dockerfilePath: ./Dockerfile
-    dockerBuildContext: .
-    dockerArgs:
-      SERVICE_NAME: identity-service
+    runtime: java
+    buildCommand: mvn clean package -DskipTests -pl identity-service -am
+    startCommand: java -Dserver.port=$PORT -jar identity-service/target/identity-service-1.0.0-SNAPSHOT.jar
     plan: free
     region: frankfurt
     envVars:
@@ -16,11 +14,9 @@ services:
   # 2. Driver Service (Gestion des conducteurs & CNI)
   - type: web
     name: caredrive-driver-service
-    env: docker
-    dockerfilePath: ./Dockerfile
-    dockerBuildContext: .
-    dockerArgs:
-      SERVICE_NAME: driver-service
+    runtime: java
+    buildCommand: mvn clean package -DskipTests -pl driver-service -am
+    startCommand: java -Dserver.port=$PORT -jar driver-service/target/driver-service-1.0.0-SNAPSHOT.jar
     plan: free
     region: frankfurt
     envVars:
@@ -30,11 +26,9 @@ services:
   # 3. Screening Service (Examens & Dépistages IA)
   - type: web
     name: caredrive-screening-service
-    env: docker
-    dockerfilePath: ./Dockerfile
-    dockerBuildContext: .
-    dockerArgs:
-      SERVICE_NAME: screening-service
+    runtime: java
+    buildCommand: mvn clean package -DskipTests -pl screening-service -am
+    startCommand: java -Dserver.port=$PORT -jar screening-service/target/screening-service-1.0.0-SNAPSHOT.jar
     plan: free
     region: frankfurt
     envVars:
@@ -44,11 +38,9 @@ services:
   # 4. Sync Service (Synchronisation Offline/Cloud)
   - type: web
     name: caredrive-sync-service
-    env: docker
-    dockerfilePath: ./Dockerfile
-    dockerBuildContext: .
-    dockerArgs:
-      SERVICE_NAME: sync-service
+    runtime: java
+    buildCommand: mvn clean package -DskipTests -pl sync-service -am
+    startCommand: java -Dserver.port=$PORT -jar sync-service/target/sync-service-1.0.0-SNAPSHOT.jar
     plan: free
     region: frankfurt
     envVars:
