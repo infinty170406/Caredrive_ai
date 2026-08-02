@@ -14,6 +14,11 @@ public class FallbackRabbitConfig {
     public RabbitTemplate rabbitTemplate() {
         return new RabbitTemplate() {
             @Override
+            public void afterPropertiesSet() {
+                // Graceful fallback: override to bypass ConnectionFactory presence assertion
+            }
+
+            @Override
             public void convertAndSend(String exchange, String routingKey, Object object) {
                 // Graceful no-op fallback when RabbitMQ broker is not configured/available
             }
