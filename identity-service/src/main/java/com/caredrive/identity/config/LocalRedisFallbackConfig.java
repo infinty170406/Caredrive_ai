@@ -28,6 +28,11 @@ public class LocalRedisFallbackConfig {
             log.info("Aucun RedisConnectionFactory présent. Activation du StringRedisTemplate 100% In-Memory Fallback.");
             return new StringRedisTemplate() {
                 @Override
+                public void afterPropertiesSet() {
+                    // Graceful fallback: bypass RedisConnectionFactory presence assertion
+                }
+
+                @Override
                 public Boolean hasKey(String key) {
                     return inMemoryStore.containsKey(key);
                 }
@@ -45,6 +50,15 @@ public class LocalRedisFallbackConfig {
         }
 
         return new StringRedisTemplate(connectionFactory) {
+            @Override
+            public void afterPropertiesSet() {
+                try {
+                    super.afterPropertiesSet();
+                } catch (Exception e) {
+                    log.warn("Redis non disponible, initialisation en mode dégradé mémoire local.");
+                }
+            }
+
             @Override
             public Boolean hasKey(String key) {
                 try {
