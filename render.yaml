@@ -20,9 +20,44 @@ services:
     dockerfilePath: Dockerfile.screening
     plan: free
 
-  # 4. Sync Service (Synchronisation Offline/Cloud)
+  # 4. Vision Service (Traitement d'images & IA Optométrique)
+  - type: web
+    name: caredrive-vision-service
+    env: docker
+    dockerfilePath: Dockerfile.vision
+    plan: free
+
+  # 5. Sync Service (Synchronisation Offline/Cloud Broker)
   - type: web
     name: caredrive-sync-service
     env: docker
     dockerfilePath: Dockerfile.sync
+    plan: free
+
+  # 6. Telemetry Service (Métriques et Télémesure)
+  - type: web
+    name: caredrive-telemetry-service
+    env: docker
+    dockerfilePath: Dockerfile.telemetry
+    plan: free
+
+  # 7. Notification Service (Push Notifications & Alertes)
+  - type: web
+    name: caredrive-notification-service
+    env: docker
+    dockerfilePath: Dockerfile.notification
+    plan: free
+
+  # 8. Storage Service (Gestion des Documents & Certificats PDF)
+  - type: web
+    name: caredrive-storage-service
+    env: docker
+    dockerfilePath: Dockerfile.storage
+    plan: free
+
+  # 9. Audit Service (Audit Légal & Logs Anti-Triche)
+  - type: web
+    name: caredrive-audit-service
+    env: docker
+    dockerfilePath: Dockerfile.audit
     plan: free
