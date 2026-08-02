@@ -2,6 +2,9 @@ server {
     listen ${PORT};
     server_name localhost;
 
+    # DNS resolver for dynamic runtime resolution (prevents Nginx from failing at startup if upstreams are building)
+    resolver 8.8.8.8 1.1.1.1 valid=30s ipv6=off;
+
     # Health check route for Render
     location /health {
         default_type application/json;
@@ -10,7 +13,8 @@ server {
 
     # 1. Identity Service
     location /api/v1/identity/ {
-        proxy_pass ${IDENTITY_SERVICE_URL}/;
+        set $identity_target ${IDENTITY_SERVICE_URL};
+        proxy_pass $identity_target/;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -19,7 +23,8 @@ server {
 
     # 2. Driver Service
     location /api/v1/drivers/ {
-        proxy_pass ${DRIVER_SERVICE_URL}/;
+        set $driver_target ${DRIVER_SERVICE_URL};
+        proxy_pass $driver_target/;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -28,7 +33,8 @@ server {
 
     # 3. Screening Service
     location /api/v1/screenings/ {
-        proxy_pass ${SCREENING_SERVICE_URL}/;
+        set $screening_target ${SCREENING_SERVICE_URL};
+        proxy_pass $screening_target/;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -37,7 +43,8 @@ server {
 
     # 4. Vision Service
     location /api/v1/vision/ {
-        proxy_pass ${VISION_SERVICE_URL}/;
+        set $vision_target ${VISION_SERVICE_URL};
+        proxy_pass $vision_target/;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -46,7 +53,8 @@ server {
 
     # 5. Sync Service
     location /api/v1/sync/ {
-        proxy_pass ${SYNC_SERVICE_URL}/;
+        set $sync_target ${SYNC_SERVICE_URL};
+        proxy_pass $sync_target/;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -55,7 +63,8 @@ server {
 
     # 6. Telemetry Service
     location /api/v1/telemetry/ {
-        proxy_pass ${TELEMETRY_SERVICE_URL}/;
+        set $telemetry_target ${TELEMETRY_SERVICE_URL};
+        proxy_pass $telemetry_target/;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -64,7 +73,8 @@ server {
 
     # 7. Notification Service
     location /api/v1/notifications/ {
-        proxy_pass ${NOTIFICATION_SERVICE_URL}/;
+        set $notification_target ${NOTIFICATION_SERVICE_URL};
+        proxy_pass $notification_target/;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -73,7 +83,8 @@ server {
 
     # 8. Storage Service
     location /api/v1/storage/ {
-        proxy_pass ${STORAGE_SERVICE_URL}/;
+        set $storage_target ${STORAGE_SERVICE_URL};
+        proxy_pass $storage_target/;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -82,7 +93,8 @@ server {
 
     # 9. Audit Service
     location /api/v1/audit/ {
-        proxy_pass ${AUDIT_SERVICE_URL}/;
+        set $audit_target ${AUDIT_SERVICE_URL};
+        proxy_pass $audit_target/;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
