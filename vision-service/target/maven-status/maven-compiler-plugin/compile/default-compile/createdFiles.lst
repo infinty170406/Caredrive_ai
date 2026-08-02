@@ -1,0 +1,7 @@
+com/caredrive/vision/domain/service/OptotypeCalculationEngine.class
+com/caredrive/vision/api/v1/dto/OptotypeCalculationResponse.class
+com/caredrive/vision/config/SecurityConfig.class
+com/caredrive/vision/api/v1/VisionController.class
+com/caredrive/vision/domain/service/OptotypeCalculationEngine$OptotypeCalculationResult.class
+com/caredrive/vision/api/v1/dto/OptotypeCalculationRequest.class
+com/caredrive/vision/VisionServiceApplication.class

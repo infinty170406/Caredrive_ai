@@ -1,0 +1,4 @@
+com/caredrive/audit/AuditServiceApplication.class
+com/caredrive/audit/api/v1/AuditController$AuditLogEntryRequest.class
+com/caredrive/audit/api/v1/AuditController.class
+com/caredrive/audit/config/SecurityConfig.class
