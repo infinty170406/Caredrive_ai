@@ -14,15 +14,27 @@ public record ScreeningSessionRequest(
     @NotNull(message = "L'ID de l'examinateur est obligatoire")
     UUID examinerId,
 
-    @NotNull(message = "Le modèle de l'appareil est obligatoire")
+    String licenseClass,
+    boolean isHeavyVehicle,
+    boolean hasCorrection,
+    Integer driverAge,
+    String driverGender,
+
+    DeviceInformationDto deviceInfo,
+    EnvironmentInformationDto environmentInfo,
+    CalibrationInformationDto calibrationInfo,
+    TimingInformationDto timingInfo,
+    ReliabilityInformationDto reliabilityInfo,
+
+    List<SnellenTestDto> snellenTests,
+    VisualFieldTestDto visualFieldTest,
+    GlareTestDto glareTest,
+
+    // Legacy fields kept for strict backward compatibility
     String deviceModel,
-
-    @NotNull(message = "Le PPI de l'appareil est obligatoire")
     BigDecimal ppiUsed,
-
     Instant clientCreatedAt,
     Instant clientUpdatedAt,
-
     List<VisualAcuityTestDto> visualAcuityTests,
     List<LowVisionTestDto> lowVisionTests,
     GlareRecoveryTestDto glareRecoveryTest

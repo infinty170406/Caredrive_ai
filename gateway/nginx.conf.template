@@ -2,8 +2,8 @@ server {
     listen ${PORT};
     server_name localhost;
 
-    # DNS resolver for dynamic runtime resolution (prevents Nginx from failing at startup if upstreams are building)
-    resolver 8.8.8.8 1.1.1.1 valid=30s ipv6=off;
+    # DNS resolver pour Docker (127.0.0.11 est le serveur DNS interne de Docker)
+    resolver 127.0.0.11 valid=30s ipv6=off;
 
     # Health check route for Render
     location /health {
@@ -95,6 +95,16 @@ server {
     location /api/v1/audit/ {
         set $audit_target ${AUDIT_SERVICE_URL};
         proxy_pass $audit_target/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # 10. AI Service
+    location /api/v1/ai/ {
+        set $ai_target ${AI_SERVICE_URL};
+        proxy_pass $ai_target/;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

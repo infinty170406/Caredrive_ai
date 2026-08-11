@@ -1,6 +1,0 @@
-/home/skyfall/Desktop/caredrive/backend/vision-service/src/main/java/com/caredrive/vision/VisionServiceApplication.java
-/home/skyfall/Desktop/caredrive/backend/vision-service/src/main/java/com/caredrive/vision/api/v1/VisionController.java
-/home/skyfall/Desktop/caredrive/backend/vision-service/src/main/java/com/caredrive/vision/api/v1/dto/OptotypeCalculationRequest.java
-/home/skyfall/Desktop/caredrive/backend/vision-service/src/main/java/com/caredrive/vision/api/v1/dto/OptotypeCalculationResponse.java
-/home/skyfall/Desktop/caredrive/backend/vision-service/src/main/java/com/caredrive/vision/config/SecurityConfig.java
-/home/skyfall/Desktop/caredrive/backend/vision-service/src/main/java/com/caredrive/vision/domain/service/OptotypeCalculationEngine.java

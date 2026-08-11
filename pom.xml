@@ -23,6 +23,7 @@
         <module>notification-service</module>
         <module>storage-service</module>
         <module>audit-service</module>
+        <module>ai-service</module>
     </modules>
 
     <properties>
