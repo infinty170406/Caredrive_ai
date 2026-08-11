@@ -1,0 +1,168 @@
+import 'dart:math' as math;
+import '../entities/clinical_test_models.dart';
+
+/// Spécification d'apparition d'un stimulus visuel clinique.
+class StimulusConfig {
+  final String id;
+  final double x; // [-1.0, 1.0]
+  final double y; // [-1.0, 1.0]
+  final String quadrant;
+  final String fixationCorner;
+  final double intensity; // [0.1, 1.0]
+  final double sizePx;
+  final int durationMs; // [150, 200]
+  final int interStimulusDelayMs; // [500, 1100]
+  final bool isFalsePositiveCheck;
+  final bool isFalseNegativeCheck;
+
+  const StimulusConfig({
+    required this.id,
+    required this.x,
+    required this.y,
+    required this.quadrant,
+    required this.fixationCorner,
+    required this.intensity,
+    required this.sizePx,
+    required this.durationMs,
+    required this.interStimulusDelayMs,
+    this.isFalsePositiveCheck = false,
+    this.isFalseNegativeCheck = false,
+  });
+}
+
+/// Générateur de stimuli visuels pour le protocole Melbourne Rapid Fields.
+class StimulusGenerator {
+  final math.Random _random;
+
+  StimulusGenerator({math.Random? random})
+      : _random = random ?? math.Random();
+
+  /// Génère la séquence de stimuli pour un coin de fixation spécifique.
+  List<StimulusConfig> generateSequenceForCorner({
+    required String fixationCorner,
+    required List<VisualFieldGridPoint> previouslySeenPoints,
+    int gridColumns = 4,
+    int gridRows = 4,
+  }) {
+    final list = <StimulusConfig>[];
+    int counter = 0;
+
+    // Définition de la plage de grille selon le coin de fixation
+    // (L'écran disponible s'étend à l'opposé de la croix de fixation)
+    double minX = -0.7, maxX = 0.7;
+    double minY = -0.7, maxY = 0.7;
+
+    switch (fixationCorner) {
+      case 'bas_gauche':
+        minX = -0.6; maxX = 0.8;
+        minY = -0.8; maxY = 0.6;
+        break;
+      case 'bas_droite':
+        minX = -0.8; maxX = 0.6;
+        minY = -0.8; maxY = 0.6;
+        break;
+      case 'haut_droite':
+        minX = -0.8; maxX = 0.6;
+        minY = -0.6; maxY = 0.8;
+        break;
+      case 'haut_gauche':
+        minX = -0.6; maxX = 0.8;
+        minY = -0.6; maxY = 0.8;
+        break;
+    }
+
+    final stepX = (maxX - minX) / (gridColumns - 1);
+    final stepY = (maxY - minY) / (gridRows - 1);
+
+    final points = <(double, double)>[];
+    for (int r = 0; r < gridRows; r++) {
+      for (int c = 0; c < gridColumns; c++) {
+        final x = minX + c * stepX;
+        final y = minY + r * stepY;
+        // Ignorer les points trop proches du coin de fixation lui-même
+        if (_isTooCloseToCorner(x, y, fixationCorner)) continue;
+        points.add((x, y));
+      }
+    }
+
+    points.shuffle(_random);
+
+    for (final pt in points) {
+      counter++;
+      final duration = 150 + _random.nextInt(51); // 150 à 200 ms
+      final delay = 600 + _random.nextInt(501); // 600 à 1100 ms
+      final intensity = 0.3 + _random.nextDouble() * 0.7; // 0.3 à 1.0
+      final sizePx = 12.0 + _random.nextDouble() * 10.0; // 12 à 22 px
+
+      list.add(StimulusConfig(
+        id: 'stim_${fixationCorner}_$counter',
+        x: pt.$1,
+        y: pt.$2,
+        quadrant: _determineQuadrant(pt.$1, pt.$2),
+        fixationCorner: fixationCorner,
+        intensity: intensity,
+        sizePx: sizePx,
+        durationMs: duration,
+        interStimulusDelayMs: delay,
+      ));
+
+      // Insérer occasionnellement un test de Faux Positif (aucun stimulus affiché)
+      if (counter % 5 == 0) {
+        list.add(StimulusConfig(
+          id: 'fp_${fixationCorner}_$counter',
+          x: 0,
+          y: 0,
+          quadrant: _determineQuadrant(pt.$1, pt.$2),
+          fixationCorner: fixationCorner,
+          intensity: 0,
+          sizePx: 0,
+          durationMs: 180,
+          interStimulusDelayMs: 800,
+          isFalsePositiveCheck: true,
+        ));
+      }
+
+      // Insérer occasionnellement un test de Faux Négatif (stimulus très lumineux sur point vu)
+      if (counter % 7 == 0 && previouslySeenPoints.isNotEmpty) {
+        final targetPoint =
+            previouslySeenPoints[_random.nextInt(previouslySeenPoints.length)];
+        list.add(StimulusConfig(
+          id: 'fn_${fixationCorner}_$counter',
+          x: targetPoint.x,
+          y: targetPoint.y,
+          quadrant: targetPoint.quadrant,
+          fixationCorner: fixationCorner,
+          intensity: 1.0, // Luminance maximale
+          sizePx: 24.0,
+          durationMs: 200,
+          interStimulusDelayMs: 900,
+          isFalseNegativeCheck: true,
+        ));
+      }
+    }
+
+    return list;
+  }
+
+  bool _isTooCloseToCorner(double x, double y, String corner) {
+    switch (corner) {
+      case 'bas_gauche':
+        return x < -0.65 && y > 0.65;
+      case 'bas_droite':
+        return x > 0.65 && y > 0.65;
+      case 'haut_droite':
+        return x > 0.65 && y < -0.65;
+      case 'haut_gauche':
+        return x < -0.65 && y < -0.65;
+      default:
+        return false;
+    }
+  }
+
+  String _determineQuadrant(double x, double y) {
+    if (x >= 0 && y < 0) return 'haut_droite';
+    if (x < 0 && y < 0) return 'haut_gauche';
+    if (x < 0 && y >= 0) return 'bas_gauche';
+    return 'bas_droite';
+  }
+}

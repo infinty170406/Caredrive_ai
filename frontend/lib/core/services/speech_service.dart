@@ -1,0 +1,316 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:speech_to_text/speech_recognition_error.dart' as stterr;
+import 'package:speech_to_text/speech_to_text.dart' as stt;
+
+/// Status d'état du service de reconnaissance vocale.
+enum SpeechStatus {
+  uninitialized,
+  initializing,
+  ready,
+  listening,
+  stopped,
+  permissionDenied,
+  permissionPermanentlyDenied,
+  engineUnavailable,
+  error,
+}
+
+/// Service de reconnaissance vocale ultra-robuste adapté aux téléphones Android
+/// (Redmi, Xiaomi, Samsung, Tecno, Infinix, Pixel, etc.) et iOS.
+///
+/// Principales améliorations de fiabilité :
+/// 1. Demande explicite de permission micro via `permission_handler` avec détection `permanentlyDenied`.
+/// 2. Redirection directe vers les paramètres système via `openAppSettings()`.
+/// 3. Diagnostic détaillé du retour de `initialize()` (détection si moteur Google absent/hors ligne).
+/// 4. Gestion granulaire des erreurs Android (`error_no_match`, `error_speech_timeout`, etc.).
+/// 5. Configuration d'écoute optimisée sur mobile (`ListenMode.confirmation`, partialResults).
+/// 6. Auto-récupération et notifications d'erreurs explicites pour l'utilisateur.
+class SpeechService {
+  final stt.SpeechToText _speech = stt.SpeechToText();
+
+  SpeechStatus _status = SpeechStatus.uninitialized;
+  SpeechStatus get status => _status;
+
+  bool _isAvailable = false;
+  bool get isAvailable => _isAvailable;
+
+  bool _isListening = false;
+  bool get isListening => _isListening;
+
+  String? _selectedLocaleId;
+  String? get selectedLocaleId => _selectedLocaleId;
+
+  String? _lastErrorMsg;
+  String? get lastErrorMsg => _lastErrorMsg;
+
+  int _consecutiveErrors = 0;
+  static const int maxConsecutiveErrors = 5;
+
+  // Callbacks
+  void Function(String recognizedWords, bool isFinal)? _onResultCallback;
+  void Function(SpeechStatus status)? _onStatusChangedCallback;
+  void Function(String errorMessage, bool permanent)? _onErrorCallback;
+
+  /// Ouvre les paramètres système de l'application pour réactiver la permission micro.
+  Future<bool> openSettings() async {
+    try {
+      return await openAppSettings();
+    } catch (e) {
+      debugPrint('[SpeechService] Erreur ouverture paramètres: $e');
+      return false;
+    }
+  }
+
+  /// Vérifie et demande la permission du microphone avec détection granulaire de permanentlyDenied.
+  Future<PermissionStatus> requestMicrophonePermissionStatus() async {
+    try {
+      var status = await Permission.microphone.status;
+      if (status.isGranted) {
+        return PermissionStatus.granted;
+      }
+      if (status.isPermanentlyDenied) {
+        return PermissionStatus.permanentlyDenied;
+      }
+      status = await Permission.microphone.request();
+      return status;
+    } catch (e) {
+      debugPrint('[SpeechService] Erreur demande permission: $e');
+      return PermissionStatus.denied;
+    }
+  }
+
+  /// Vérifie et demande la permission du microphone (conservé pour compatibilité).
+  Future<bool> requestMicrophonePermission() async {
+    final status = await requestMicrophonePermissionStatus();
+    return status.isGranted;
+  }
+
+  /// Initialise le moteur vocal de manière sécurisée.
+  ///
+  /// Retourne `true` si le moteur est prêt à écouter.
+  Future<bool> initialize({
+    void Function(String recognizedWords, bool isFinal)? onResult,
+    void Function(SpeechStatus status)? onStatusChanged,
+    void Function(String errorMessage, bool permanent)? onError,
+  }) async {
+    _onResultCallback = onResult;
+    _onStatusChangedCallback = onStatusChanged;
+    _onErrorCallback = onError;
+
+    _updateStatus(SpeechStatus.initializing);
+    _lastErrorMsg = null;
+    _consecutiveErrors = 0;
+
+    // Étape 1 : Demande explicite de la permission du microphone avec détection de refus permanent
+    final permStatus = await requestMicrophonePermissionStatus();
+    if (!permStatus.isGranted) {
+      if (permStatus.isPermanentlyDenied) {
+        debugPrint('[SpeechService] Permission microphone refusée définitivement (permanentlyDenied)');
+        _lastErrorMsg = 'Permission micro bloquée. Appuyez ici pour ouvrir les Paramètres Android.';
+        _updateStatus(SpeechStatus.permissionPermanentlyDenied);
+        _onErrorCallback?.call(_lastErrorMsg!, true);
+      } else {
+        debugPrint('[SpeechService] Permission microphone refusée');
+        _lastErrorMsg = 'Permission microphone refusée. Autorisez le micro pour réutiliser la voix.';
+        _updateStatus(SpeechStatus.permissionDenied);
+        _onErrorCallback?.call(_lastErrorMsg!, true);
+      }
+      return false;
+    }
+
+    try {
+      // Étape 2 : Initialisation du plugin SpeechToText avec callbacks de statut/erreur
+      _isAvailable = await _speech.initialize(
+        onStatus: _handleStatus,
+        onError: _handleError,
+      );
+
+      debugPrint('[SpeechService] SpeechToText initialize AVAILABLE = $_isAvailable');
+
+      if (!_isAvailable) {
+        debugPrint('[SpeechService] Moteur vocal indisponible sur cet appareil.');
+        _lastErrorMsg = 'Moteur de reconnaissance vocale Google indisponible (Google Play Services / internet requis). Saisie clavier active.';
+        _updateStatus(SpeechStatus.engineUnavailable);
+        _onErrorCallback?.call(_lastErrorMsg!, true);
+        return false;
+      }
+
+      // Étape 3 : Sélection de la langue (fr_FR en priorité)
+      await _detectOptimalLocale();
+
+      _updateStatus(SpeechStatus.ready);
+      return true;
+    } catch (e) {
+      debugPrint('[SpeechService] Exception lors de initialize: $e');
+      _isAvailable = false;
+      _lastErrorMsg = 'Erreur d\'initialisation du moteur vocal: $e';
+      _updateStatus(SpeechStatus.error);
+      _onErrorCallback?.call(_lastErrorMsg!, true);
+      return false;
+    }
+  }
+
+  /// Sélectionne la meilleure locale disponible sur l'appareil.
+  Future<void> _detectOptimalLocale() async {
+    try {
+      final locales = await _speech.locales();
+      if (locales.any((l) => l.localeId == 'fr_FR' || l.localeId.startsWith('fr'))) {
+        final frLocale = locales.firstWhere(
+          (l) => l.localeId == 'fr_FR',
+          orElse: () => locales.firstWhere((l) => l.localeId.startsWith('fr')),
+        );
+        _selectedLocaleId = frLocale.localeId;
+      } else if (locales.isNotEmpty) {
+        _selectedLocaleId = locales.first.localeId;
+      } else {
+        _selectedLocaleId = 'fr_FR';
+      }
+      debugPrint('[SpeechService] Locale sélectionnée: $_selectedLocaleId');
+    } catch (e) {
+      debugPrint('[SpeechService] Impossible de lister les locales: $e');
+      _selectedLocaleId = 'fr_FR';
+    }
+  }
+
+  /// Démarre l'écoute vocale avec une configuration robuste anti-coupure.
+  Future<bool> startListening({
+    Duration listenFor = const Duration(seconds: 20),
+    Duration pauseFor = const Duration(seconds: 5),
+  }) async {
+    if (!_isAvailable) {
+      debugPrint('[SpeechService] Impossible d\'écouter : moteur non disponible');
+      return false;
+    }
+
+    if (_isListening) {
+      await stopListening();
+      await Future.delayed(const Duration(milliseconds: 150));
+    }
+
+    _isListening = true;
+    _updateStatus(SpeechStatus.listening);
+
+    try {
+      await _speech.listen(
+        onResult: (result) {
+          final words = result.recognizedWords.trim();
+          debugPrint('[SpeechService] Transcrit: "$words" (final: ${result.finalResult})');
+          _consecutiveErrors = 0;
+          _onResultCallback?.call(words, result.finalResult);
+        },
+        listenOptions: stt.SpeechListenOptions(
+          partialResults: true,
+          listenMode: stt.ListenMode.dictation,
+          cancelOnError: false,
+          listenFor: listenFor,
+          pauseFor: pauseFor,
+          localeId: _selectedLocaleId,
+        ),
+      );
+      return true;
+    } catch (e) {
+      debugPrint('[SpeechService] Erreur avec locale $_selectedLocaleId, tentative sans localeId: $e');
+      try {
+        await _speech.listen(
+          onResult: (result) {
+            final words = result.recognizedWords.trim();
+            debugPrint('[SpeechService] Transcrit (fallback): "$words" (final: ${result.finalResult})');
+            _consecutiveErrors = 0;
+            _onResultCallback?.call(words, result.finalResult);
+          },
+          listenOptions: stt.SpeechListenOptions(
+            partialResults: true,
+            listenMode: stt.ListenMode.dictation,
+            cancelOnError: false,
+            listenFor: listenFor,
+            pauseFor: pauseFor,
+          ),
+        );
+        return true;
+      } catch (e2) {
+        debugPrint('[SpeechService] Erreur au démarrage de l\'écoute: $e2');
+        _isListening = false;
+        _handleError(stterr.SpeechRecognitionError('error_client: $e2', false));
+        return false;
+      }
+    }
+  }
+
+  /// Arrête l'écoute proprement.
+  Future<void> stopListening() async {
+    if (!_isListening) return;
+    try {
+      await _speech.stop();
+    } catch (e) {
+      debugPrint('[SpeechService] Erreur lors du stop: $e');
+    } finally {
+      _isListening = false;
+      _updateStatus(SpeechStatus.stopped);
+    }
+  }
+
+  /// Annule l'écoute en cours.
+  Future<void> cancelListening() async {
+    try {
+      await _speech.cancel();
+    } catch (e) {
+      debugPrint('[SpeechService] Erreur lors de l\'annulation: $e');
+    } finally {
+      _isListening = false;
+      _updateStatus(SpeechStatus.stopped);
+    }
+  }
+
+  /// Gestion des statuts émis par `speech_to_text`.
+  void _handleStatus(String status) {
+    debugPrint('[SpeechService] STATUS OEM: $status');
+    if (status == 'done' || status == 'notListening') {
+      _isListening = false;
+      if (_status == SpeechStatus.listening) {
+        _updateStatus(SpeechStatus.stopped);
+      }
+    } else if (status == 'listening') {
+      _isListening = true;
+      _updateStatus(SpeechStatus.listening);
+    }
+  }
+
+  /// Gestion robuste des erreurs émis par `speech_to_text`.
+  void _handleError(stterr.SpeechRecognitionError error) {
+    debugPrint('[SpeechService] ERROR OEM: ${error.errorMsg} (permanent: ${error.permanent})');
+    _isListening = false;
+    _lastErrorMsg = error.errorMsg;
+
+    if (error.errorMsg == 'error_no_match' ||
+        error.errorMsg == 'error_speech_timeout' ||
+        error.errorMsg == 'error_busy') {
+      debugPrint('[SpeechService] Erreur temporaire tolérée: ${error.errorMsg}');
+      _onErrorCallback?.call('Rien entendu. Parlez distinctement ou appuyez sur le micro.', false);
+      return;
+    }
+
+    _consecutiveErrors++;
+
+    if (_consecutiveErrors >= maxConsecutiveErrors) {
+      _updateStatus(SpeechStatus.error);
+      _onErrorCallback?.call(
+        'Erreurs répétées du moteur vocal. Bascule sur le clavier manuel.',
+        true,
+      );
+    } else {
+      _onErrorCallback?.call(error.errorMsg, error.permanent);
+    }
+  }
+
+  void _updateStatus(SpeechStatus newStatus) {
+    _status = newStatus;
+    _onStatusChangedCallback?.call(_status);
+  }
+
+  /// Libère les ressources du service.
+  void dispose() {
+    cancelListening();
+  }
+}
