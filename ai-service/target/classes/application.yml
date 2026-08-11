@@ -1,0 +1,41 @@
+server:
+  port: ${PORT:8090}
+
+spring:
+  application:
+    name: ai-service
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration
+
+caredrive:
+  ai:
+    provider: ${AI_PROVIDER:GEMINI}
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-2.0-flash}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      aiServiceCircuitBreaker:
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10000ms
+  retry:
+    instances:
+      aiServiceRetry:
+        maxAttempts: 3
+        waitDuration: 2000ms
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics

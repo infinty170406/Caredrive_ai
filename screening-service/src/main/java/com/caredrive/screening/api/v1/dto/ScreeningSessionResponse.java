@@ -15,5 +15,8 @@ public record ScreeningSessionResponse(
     BigDecimal ppiUsed,
     boolean globalEligibilityResult,
     ScreeningStatus finalStatus,
-    Instant createdAt
+    Instant createdAt,
+
+    // Enriched analytics and server-side AI report
+    AIAnalysisReportDto aiReport
 ) {}

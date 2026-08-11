@@ -12,6 +12,7 @@ ENV TELEMETRY_SERVICE_URL=http://caredrive-telemetry-service:10000
 ENV NOTIFICATION_SERVICE_URL=http://caredrive-notification-service:10000
 ENV STORAGE_SERVICE_URL=http://caredrive-storage-service:10000
 ENV AUDIT_SERVICE_URL=http://caredrive-audit-service:10000
+ENV AI_SERVICE_URL=http://caredrive-ai-service:10000
 
 EXPOSE 10000
 

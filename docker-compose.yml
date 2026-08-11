@@ -3,8 +3,8 @@ version: '3.8'
 services:
   api-gateway:
     build:
-      context: .
-      dockerfile: gateway/Dockerfile
+      context: ./gateway
+      dockerfile: Dockerfile
     container_name: caredrive-api-gateway
     ports:
       - "8000:8000"
@@ -19,6 +19,7 @@ services:
       - NOTIFICATION_SERVICE_URL=http://notification-service:8087
       - STORAGE_SERVICE_URL=http://storage-service:8088
       - AUDIT_SERVICE_URL=http://audit-service:8089
+      - AI_SERVICE_URL=http://ai-service:8090
     depends_on:
       - identity-service
       - driver-service
@@ -29,6 +30,7 @@ services:
       - notification-service
       - storage-service
       - audit-service
+      - ai-service
     networks:
       - caredrive-network
 
@@ -137,6 +139,18 @@ services:
       - "8089:8089"
     environment:
       - PORT=8089
+    networks:
+      - caredrive-network
+
+  ai-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.ai
+    container_name: caredrive-ai-service
+    ports:
+      - "8090:8090"
+    environment:
+      - PORT=8090
     networks:
       - caredrive-network
 

@@ -68,3 +68,10 @@ services:
     runtime: docker
     dockerfilePath: Dockerfile.audit
     plan: free
+
+  # 10. AI Service (Diagnostic Intelligence Engine & Gemini LLM)
+  - type: web
+    name: caredrive-ai-service
+    runtime: docker
+    dockerfilePath: Dockerfile.ai
+    plan: free
