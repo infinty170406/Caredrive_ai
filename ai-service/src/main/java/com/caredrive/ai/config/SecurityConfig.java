@@ -1,6 +1,7 @@
 package com.caredrive.ai.config;
 
 import com.caredrive.common.filter.CorrelationIdFilter;
+import com.caredrive.common.security.KeycloakJwtAuthenticationConverter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -26,7 +27,6 @@ public class SecurityConfig {
             .csrf(AbstractHttpConfigurer::disable)
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/actuator/**", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/api/v1/ai/**").permitAll()
                 .anyRequest().permitAll()
             )
             .addFilterBefore(correlationIdFilter, UsernamePasswordAuthenticationFilter.class);

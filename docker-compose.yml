@@ -1,6 +1,53 @@
 version: '3.8'
 
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: caredrive-postgres
+    environment:
+      POSTGRES_DB: caredrive_db
+      POSTGRES_USER: caredrive_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-caredrive_secure_pass_2026}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U caredrive_user -d caredrive_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - caredrive-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: caredrive-redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - redis_data:/data
+    networks:
+      - caredrive-network
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: caredrive-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: caredrive_rabbit
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-caredrive_rabbit_pass_2026}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - caredrive-network
+
   api-gateway:
     build:
       context: ./gateway
@@ -10,7 +57,6 @@ services:
       - "8000:8000"
     environment:
       - PORT=8000
-      - IDENTITY_SERVICE_URL=http://identity-service:8081
       - DRIVER_SERVICE_URL=http://driver-service:8082
       - SCREENING_SERVICE_URL=http://screening-service:8083
       - VISION_SERVICE_URL=http://vision-service:8084
@@ -21,7 +67,6 @@ services:
       - AUDIT_SERVICE_URL=http://audit-service:8089
       - AI_SERVICE_URL=http://ai-service:8090
     depends_on:
-      - identity-service
       - driver-service
       - screening-service
       - vision-service
@@ -34,27 +79,19 @@ services:
     networks:
       - caredrive-network
 
-  identity-service:
-    build:
-      context: .
-      dockerfile: Dockerfile.identity
-    container_name: caredrive-identity-service
-    ports:
-      - "8081:8081"
-    environment:
-      - PORT=8081
-    networks:
-      - caredrive-network
-
   driver-service:
     build:
       context: .
       dockerfile: Dockerfile.driver
     container_name: caredrive-driver-service
-    ports:
-      - "8082:8082"
+    expose:
+      - "8082"
     environment:
       - PORT=8082
+      - SPRING_PROFILES_ACTIVE=prod
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks:
       - caredrive-network
 
@@ -63,10 +100,17 @@ services:
       context: .
       dockerfile: Dockerfile.screening
     container_name: caredrive-screening-service
-    ports:
-      - "8083:8083"
+    expose:
+      - "8083"
     environment:
       - PORT=8083
+      - SPRING_PROFILES_ACTIVE=prod
+      - CAREDRIVE_AI_SERVICE_URL=http://ai-service:8090
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     networks:
       - caredrive-network
 
@@ -75,10 +119,11 @@ services:
       context: .
       dockerfile: Dockerfile.vision
     container_name: caredrive-vision-service
-    ports:
-      - "8084:8084"
+    expose:
+      - "8084"
     environment:
       - PORT=8084
+      - SPRING_PROFILES_ACTIVE=prod
     networks:
       - caredrive-network
 
@@ -87,10 +132,16 @@ services:
       context: .
       dockerfile: Dockerfile.sync
     container_name: caredrive-sync-service
-    ports:
-      - "8085:8085"
+    expose:
+      - "8085"
     environment:
       - PORT=8085
+      - SPRING_PROFILES_ACTIVE=prod
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     networks:
       - caredrive-network
 
@@ -99,10 +150,14 @@ services:
       context: .
       dockerfile: Dockerfile.telemetry
     container_name: caredrive-telemetry-service
-    ports:
-      - "8086:8086"
+    expose:
+      - "8086"
     environment:
       - PORT=8086
+      - SPRING_PROFILES_ACTIVE=prod
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
     networks:
       - caredrive-network
 
@@ -111,10 +166,14 @@ services:
       context: .
       dockerfile: Dockerfile.notification
     container_name: caredrive-notification-service
-    ports:
-      - "8087:8087"
+    expose:
+      - "8087"
     environment:
       - PORT=8087
+      - SPRING_PROFILES_ACTIVE=prod
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
     networks:
       - caredrive-network
 
@@ -123,10 +182,16 @@ services:
       context: .
       dockerfile: Dockerfile.storage
     container_name: caredrive-storage-service
-    ports:
-      - "8088:8088"
+    expose:
+      - "8088"
     environment:
       - PORT=8088
+      - SPRING_PROFILES_ACTIVE=prod
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - storage_data:/tmp/caredrive-storage
     networks:
       - caredrive-network
 
@@ -135,10 +200,14 @@ services:
       context: .
       dockerfile: Dockerfile.audit
     container_name: caredrive-audit-service
-    ports:
-      - "8089:8089"
+    expose:
+      - "8089"
     environment:
       - PORT=8089
+      - SPRING_PROFILES_ACTIVE=prod
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks:
       - caredrive-network
 
@@ -147,13 +216,21 @@ services:
       context: .
       dockerfile: Dockerfile.ai
     container_name: caredrive-ai-service
-    ports:
-      - "8090:8090"
+    expose:
+      - "8090"
     environment:
       - PORT=8090
+      - AI_PROVIDER=GEMINI
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
     networks:
       - caredrive-network
 
 networks:
   caredrive-network:
     driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+  storage_data:

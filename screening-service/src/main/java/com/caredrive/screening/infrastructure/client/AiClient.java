@@ -80,19 +80,19 @@ public class AiClient {
                 );
             }
         } catch (Exception e) {
-            log.error("Erreur lors de l'appel au microservice ai-service. Repli local.", e);
+            log.error("Erreur lors de l'appel au microservice ai-service. Repli de sécurité INDETERMINATE.", e);
         }
 
         long duration = System.currentTimeMillis() - startTime;
         AiResponsePayload fallbackPayload = new AiResponsePayload(
-                0.90,
-                "GOOD",
-                "LOW",
-                "Analyse médicale clinique issue des moteurs de règles et statistiques du backend CareDrive.",
-                List.of("Performances oculomotrices et champ visuel conformes"),
-                List.of("Légère variabilité sous forte luminosité"),
-                List.of("Contrôle ophtalmologique recommandé sous 12 mois"),
-                List.of("Rapport de secours généré")
+                null,
+                "UNCERTAIN",
+                "INDETERMINATE",
+                "Service d'analyse IA temporairement indisponible. Le verdict repose uniquement sur le moteur de règles médicales réglementaire.",
+                List.of(),
+                List.of(),
+                List.of("Demander une nouvelle évaluation complémentaire si nécessaire"),
+                List.of("AI_UNAVAILABLE: Service IA momentanément indisponible")
         );
 
         String fallbackJson;
@@ -105,8 +105,8 @@ public class AiClient {
         return new AiClientResult(
                 promptName,
                 "1.0.0",
-                "BACKEND_ENGINE",
-                "medical-rules-engine-v1",
+                "NONE",
+                "AI_UNAVAILABLE",
                 fallbackJson,
                 fallbackPayload,
                 duration

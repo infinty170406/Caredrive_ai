@@ -11,14 +11,26 @@ import java.util.List;
 @Component
 public class MedicalRulesEngine {
 
+    public static final String RULE_VERSION = "CM-2026.1";
+
     @Getter
     public static class MedicalVerdictResult {
+        private final String ruleVersion;
         private final ScreeningStatus status;
         private final boolean globalEligibility;
         private final List<String> complianceDetails;
         private final List<String> regulatoryFailures;
 
         public MedicalVerdictResult(ScreeningStatus status, boolean globalEligibility, List<String> complianceDetails, List<String> regulatoryFailures) {
+            this.ruleVersion = RULE_VERSION;
+            this.status = status;
+            this.globalEligibility = globalEligibility;
+            this.complianceDetails = complianceDetails;
+            this.regulatoryFailures = regulatoryFailures;
+        }
+
+        public MedicalVerdictResult(String ruleVersion, ScreeningStatus status, boolean globalEligibility, List<String> complianceDetails, List<String> regulatoryFailures) {
+            this.ruleVersion = ruleVersion != null ? ruleVersion : RULE_VERSION;
             this.status = status;
             this.globalEligibility = globalEligibility;
             this.complianceDetails = complianceDetails;

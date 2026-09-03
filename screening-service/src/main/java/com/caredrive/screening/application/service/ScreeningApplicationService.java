@@ -67,10 +67,20 @@ public class ScreeningApplicationService {
                 ? request.deviceInfo().ppi()
                 : (request.ppiUsed() != null ? request.ppiUsed() : new BigDecimal("400.00"));
 
+        String authenticatedExaminerIdStr = com.caredrive.common.security.SecurityUtils.getAuthenticatedExaminerId();
+        UUID examinerUuid = request.examinerId();
+        if (authenticatedExaminerIdStr != null && !authenticatedExaminerIdStr.isBlank()) {
+            try {
+                examinerUuid = UUID.fromString(authenticatedExaminerIdStr);
+            } catch (IllegalArgumentException e) {
+                examinerUuid = UUID.nameUUIDFromBytes(authenticatedExaminerIdStr.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+        }
+
         // 3. Build JPA Session Entity
         ScreeningSessionJpaEntity session = ScreeningSessionJpaEntity.builder()
                 .driverId(request.driverId())
-                .examinerId(request.examinerId())
+                .examinerId(examinerUuid)
                 .sessionDate(Instant.now())
                 .deviceModel(deviceModelStr)
                 .ppiUsed(ppiVal)
@@ -143,8 +153,9 @@ public class ScreeningApplicationService {
                     session.getId()
             );
             rabbitTemplate.convertAndSend("caredrive.events.topic", "screening.completed", event);
-        } catch (Exception ignored) {
-            // Asynchronous resilience
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(ScreeningApplicationService.class)
+                    .error("Échec de la publication de l'événement screening.completed dans RabbitMQ pour session {}", session.getId(), e);
         }
     }
 

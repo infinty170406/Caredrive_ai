@@ -6,14 +6,7 @@ services:
     dockerfilePath: Dockerfile.gateway
     plan: free
 
-  # 1. Identity Service (Authentification & Keycloak IAM)
-  - type: web
-    name: caredrive-identity-service
-    runtime: docker
-    dockerfilePath: Dockerfile.identity
-    plan: free
-
-  # 2. Driver Service (Gestion des conducteurs & CNI)
+  # 1. Driver Service (Gestion des conducteurs & CNI)
   - type: web
     name: caredrive-driver-service
     runtime: docker
