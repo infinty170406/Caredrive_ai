@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 
+import 'package:caredrive_ai/l10n/app_localizations.dart';
+
 /// Live Medical AI Assessment HUD Status Bar for Test Screens
 class AiHudHeader extends StatelessWidget {
   final String currentStepTitle;
@@ -17,11 +19,14 @@ class AiHudHeader extends StatelessWidget {
     this.isCameraOk = true,
     this.isLightingOk = true,
     this.isGazeStable = true,
-    this.voiceFeedbackText = 'Installez-vous confortablement à 40 cm',
+    this.voiceFeedbackText = '',
   });
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final feedback = voiceFeedbackText.isEmpty ? l10n.installezVousConfortablement : voiceFeedbackText;
+
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       padding: const EdgeInsets.all(14),
@@ -84,22 +89,22 @@ class AiHudHeader extends StatelessWidget {
             children: [
               _buildMetricChip(
                 icon: Icons.videocam_rounded,
-                label: isCameraOk ? 'Caméra OK' : 'Caméra...',
+                label: isCameraOk ? l10n.cameraOk : l10n.cameraChecking,
                 isGood: isCameraOk,
               ),
               _buildMetricChip(
                 icon: Icons.wb_sunny_rounded,
-                label: isLightingOk ? 'Lumière Bon' : 'Éclairage',
+                label: isLightingOk ? l10n.lumiereBonne : l10n.eclairageChecking,
                 isGood: isLightingOk,
               ),
               _buildMetricChip(
                 icon: Icons.remove_red_eye_rounded,
-                label: isGazeStable ? 'Regard Fixe' : 'Ajustement',
+                label: isGazeStable ? l10n.regardFixe : l10n.ajustement,
                 isGood: isGazeStable,
               ),
             ],
           ),
-          if (voiceFeedbackText.isNotEmpty) ...[
+          if (feedback.isNotEmpty) ...[
             const SizedBox(height: 8),
             Container(
               width: double.infinity,
@@ -118,7 +123,7 @@ class AiHudHeader extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      voiceFeedbackText,
+                      feedback,
                       style: const TextStyle(
                         color: Color(0xFFE2ECF8),
                         fontSize: 12,

@@ -7,6 +7,7 @@ import '../../domain/entities/test_entities.dart';
 /// Modèle d'un examen médical conservé dans l'historique local.
 class TestHistoryItem {
   final String id;
+  final String userEmail;
   final DateTime date;
   final String candidateName;
   final String licenseClass;
@@ -19,6 +20,7 @@ class TestHistoryItem {
 
   const TestHistoryItem({
     required this.id,
+    this.userEmail = '',
     required this.date,
     required this.candidateName,
     required this.licenseClass,
@@ -32,6 +34,7 @@ class TestHistoryItem {
 
   Map<String, dynamic> toJson() => {
         'id': id,
+        'userEmail': userEmail,
         'date': date.toIso8601String(),
         'candidateName': candidateName,
         'licenseClass': licenseClass,
@@ -46,6 +49,7 @@ class TestHistoryItem {
   factory TestHistoryItem.fromJson(Map<String, dynamic> json) {
     return TestHistoryItem(
       id: json['id'] as String? ?? '',
+      userEmail: json['userEmail'] as String? ?? '',
       date: DateTime.tryParse(json['date'] as String? ?? '') ?? DateTime.now(),
       candidateName: json['candidateName'] as String? ?? 'Candidat',
       licenseClass: json['licenseClass'] as String? ?? 'B',

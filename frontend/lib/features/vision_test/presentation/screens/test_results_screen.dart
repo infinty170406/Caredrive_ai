@@ -1,3 +1,4 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,11 +15,12 @@ import '../providers/screening_context_provider.dart';
 import '../providers/screening_verdict_provider.dart';
 import '../providers/test_session_provider.dart';
 import '../providers/test_history_provider.dart';
+import '../providers/fatigue_provider.dart';
 import '../../../profile/domain/entities/user_profile.dart';
 import '../../../profile/presentation/providers/profile_provider.dart';
 import '../../domain/entities/clinical_test_models.dart';
 import '../widgets/visual_field_heatmap_widget.dart';
-
+import '../widgets/test_selection_dialog.dart';
 class TestResultsScreen extends ConsumerStatefulWidget {
   const TestResultsScreen({super.key});
 
@@ -55,6 +57,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
 
     final historyItem = TestHistoryItem(
       id: sessionId,
+      userEmail: profile?.email ?? '',
       date: DateTime.now(),
       candidateName: candidate?.fullName.isNotEmpty == true
           ? candidate!.fullName
@@ -69,6 +72,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
     );
 
     ref.read(testHistoryProvider.notifier).addHistoryItem(historyItem);
+    ref.read(fatigueProvider.notifier).markInitialTestFinished();
   }
 
   Future<void> _loadGeminiAnalysis() async {
@@ -131,27 +135,12 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
       final contextInfo = ref.read(screeningContextProvider);
 
       if (candidate == null || verdict.items.isEmpty) {
-        _showMessage('Session incomplète : enregistrez le candidat puis '
-            'répétez le dépistage avant l\'export.');
+        _showMessage(AppLocalizations.of(context)!.sessionIncompleteExportMessage);
         return;
       }
 
-      final file = await const VisionReportGenerator().generate(
-        verdict: verdict,
-        session: session,
-        candidate: candidate,
-        testedAt: DateTime.now().toUtc(),
-        workingDistanceCm: contextInfo.compensatedDistanceCm > 0
-            ? contextInfo.compensatedDistanceCm
-            : contextInfo.distanceCm,
-      );
-
       if (!mounted) return;
-      final result = await OpenFilex.open(file.path);
-      _showMessage('Rapport PDF généré : ${file.path}');
-      if (result.type != ResultType.done && result.type != ResultType.fileNotFound) {
-        // Le rapport est créé même si aucun visualiseur n'est disponible.
-      }
+      context.push('/certificat-pdf');
     } catch (e) {
       if (mounted) _showMessage('Échec de l\'export PDF : $e');
     } finally {
@@ -181,11 +170,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
             ? const Color(0xFFF1C40F)
             : AppColors.error;
 
-    final statusLabel = status == AptitudeStatus.apte
-        ? 'APTE'
-        : status == AptitudeStatus.conditionnel
-            ? 'CONDITIONNEL'
-            : 'INAPTE';
+    final statusLabel = status == AptitudeStatus.apte ? AppLocalizations.of(context)!.statutApteUpper : (status == AptitudeStatus.conditionnel ? AppLocalizations.of(context)!.statutConditionnelUpper : AppLocalizations.of(context)!.statutInapteUpper);
 
     final statusIcon = status == AptitudeStatus.apte
         ? Icons.check_circle
@@ -212,8 +197,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.go('/dashboard'),
         ),
-        title: const Text(
-          'CareDrive-AI',
+        title: Text(AppLocalizations.of(context)!.caredriveAi,
           style: TextStyle(
               fontWeight: FontWeight.bold, color: AppColors.primary),
         ),
@@ -230,13 +214,12 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Résultats de l\'évaluation',
+              AppLocalizations.of(context)!.resultatsDeLevaluation,
               style: Theme.of(context).textTheme.headlineLarge,
             ),
             const SizedBox(height: 4),
             Text(
-              'Test effectué pour ${candidate?.fullName ?? profile?.name ?? 'Utilisateur'}'
-              '${candidate != null ? ' — classe ${candidate.licenseClassTargeted.code}' : ''}',
+              AppLocalizations.of(context)!.testEffectuePourCandidateClass(candidate?.fullName ?? profile?.name ?? 'Utilisateur', candidate != null ? ' — classe ${candidate.licenseClassTargeted.code}' : ''),
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                     color: AppColors.onSurfaceVariant,
                   ),
@@ -255,7 +238,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
             // ── detailed scores ────────────────────────────
             _buildScoreDetail(
               context,
-              'Acuité Visuelle OD',
+              AppLocalizations.of(context)!.acuiteVisuelleOdTitle,
               '${session.scoreOD.toStringAsFixed(1)}/10',
               _colorForScore(session.scoreOD),
               Icons.visibility,
@@ -263,7 +246,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
             const SizedBox(height: 12),
             _buildScoreDetail(
               context,
-              'Acuité Visuelle OG',
+              AppLocalizations.of(context)!.acuiteVisuelleOgTitle,
               '${session.scoreOG.toStringAsFixed(1)}/10',
               _colorForScore(session.scoreOG),
               Icons.visibility,
@@ -272,8 +255,8 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
               const SizedBox(height: 12),
               _buildScoreDetail(
                 context,
-                'Basse Vision OD',
-                session.lowVisionOD!.allPassed ? 'Réussi' : 'Échoué',
+                AppLocalizations.of(context)!.basseVisionOdTitle,
+                session.lowVisionOD!.allPassed ? AppLocalizations.of(context)!.reussiLabel : AppLocalizations.of(context)!.echoueLabel,
                 session.lowVisionOD!.allPassed
                     ? AppColors.success
                     : AppColors.error,
@@ -284,8 +267,8 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
               const SizedBox(height: 12),
               _buildScoreDetail(
                 context,
-                'Basse Vision OG',
-                session.lowVisionOG!.allPassed ? 'Réussi' : 'Échoué',
+                AppLocalizations.of(context)!.basseVisionOgTitle,
+                session.lowVisionOG!.allPassed ? AppLocalizations.of(context)!.reussiLabel : AppLocalizations.of(context)!.echoueLabel,
                 session.lowVisionOG!.allPassed
                     ? AppColors.success
                     : AppColors.error,
@@ -295,7 +278,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
             const SizedBox(height: 12),
             _buildScoreDetail(
               context,
-              'Vision des couleurs',
+              AppLocalizations.of(context)!.visionDesCouleursTitle,
               '${session.colorVisionCorrectCount}/${session.colorVisionResults.length}',
               session.colorVisionScore >= 7 ? AppColors.success : AppColors.error,
               Icons.palette_outlined,
@@ -303,7 +286,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
             const SizedBox(height: 12),
             _buildScoreDetail(
               context,
-              'Résistance à l\'éblouissement',
+              AppLocalizations.of(context)!.resistanceALeblouissementTitle,
               session.meanRecoveryTimeSeconds != null
                   ? '${session.meanRecoveryTimeSeconds!.toStringAsFixed(1)} s'
                   : '${session.glareScore.toStringAsFixed(1)}/10',
@@ -328,7 +311,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
               child: ElevatedButton.icon(
                 onPressed: () => context.go('/dashboard'),
                 icon: const Icon(Icons.home),
-                label: const Text('Retour au tableau de bord'),
+                label: Text(AppLocalizations.of(context)!.retourAuTableauDeBord1),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: AppColors.onPrimary,
@@ -351,9 +334,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.download),
-                label: Text(_exportingPdf
-                    ? 'Génération du rapport…'
-                    : 'Télécharger le rapport PDF'),
+                label: Text(_exportingPdf ? AppLocalizations.of(context)!.generationDuRapportProgress : AppLocalizations.of(context)!.telechargerLeRapportPdfButton),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.primary,
                   side: const BorderSide(color: AppColors.primary),
@@ -372,7 +353,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
                 child: OutlinedButton.icon(
                   onPressed: () {},
                   icon: const Icon(Icons.local_hospital),
-                  label: const Text('Trouver un médecin'),
+                  label: Text(AppLocalizations.of(context)!.trouverUnMedecin),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.primary,
                     side: const BorderSide(color: AppColors.primary),
@@ -400,10 +381,18 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
       context.go('/enregistrement');
       return;
     }
-    ref
-        .read(testSessionProvider.notifier)
-        .startSession(candidate.licenseClassTargeted);
-    context.go('/test-acuite');
+    TestSelectionDialog.show(
+      context,
+      onSelectNormalTest: () {
+        ref
+            .read(testSessionProvider.notifier)
+            .startSession(candidate.licenseClassTargeted);
+        context.go('/test-acuite');
+      },
+      onSelectFatigueTest: () {
+        context.go('/test-fatigue');
+      },
+    );
   }
 
   Widget _buildEmptyState(BuildContext context, {required bool incomplete}) {
@@ -414,8 +403,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.go('/dashboard'),
         ),
-        title: const Text(
-          'CareDrive-AI',
+        title: Text(AppLocalizations.of(context)!.caredriveAi,
           style: TextStyle(
               fontWeight: FontWeight.bold, color: AppColors.primary),
         ),
@@ -441,17 +429,13 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
               ),
               const SizedBox(height: 16),
               Text(
-                incomplete ? 'Dépistage incomplet' : 'Aucun résultat',
+                incomplete ? AppLocalizations.of(context)!.depistageIncompletTitle : AppLocalizations.of(context)!.aucunResultatTitle,
                 style: Theme.of(context).textTheme.headlineMedium,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
               Text(
-                incomplete
-                    ? 'Vous avez commencé un dépistage sans le terminer.\n'
-                        'Terminez toutes les épreuves pour voir vos résultats.'
-                    : 'Vous n\'avez pas encore effectué de dépistage visuel.\n'
-                        'Lancez un test pour voir vos résultats ici.',
+                incomplete ? AppLocalizations.of(context)!.depistageIncompletSubtitle : AppLocalizations.of(context)!.aucunResultatSubtitle,
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                       color: AppColors.onSurfaceVariant,
                     ),
@@ -460,9 +444,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
               const SizedBox(height: 24),
               CaredriveButton(
                 onPressed: () => _startTestFlow(context),
-                label: incomplete
-                    ? 'Recommencer le dépistage'
-                    : 'Démarrer le dépistage',
+                label: incomplete ? AppLocalizations.of(context)!.recommencerLeDepistageButton : AppLocalizations.of(context)!.demarrerLeDepistageButton,
               ),
             ],
           ),
@@ -490,8 +472,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
         children: [
           Row(
             children: [
-              Text(
-                'Verdict réglementaire',
+              Text(AppLocalizations.of(context)!.verdictReglementaire,
                 style: Theme.of(context)
                     .textTheme
                     .titleMedium
@@ -563,7 +544,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
       child: Column(
         children: [
           Text(
-            "Score d'Aptitude Visuelle",
+            AppLocalizations.of(context)!.scoreDaptitudeVisuelleTitle,
             style: Theme.of(context).textTheme.headlineMedium,
           ),
           const SizedBox(height: 24),
@@ -679,7 +660,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: AppColors.primaryFixedDim),
         ),
-        child: const Row(
+        child: Row(
           children: [
             SizedBox(
               width: 24,
@@ -689,7 +670,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
             SizedBox(width: 16),
             Expanded(
               child: Text(
-                'Génération de l\'analyse médicale clinique…',
+                AppLocalizations.of(context)!.generationDeLanalyseMedicaleClinique,
                 style: TextStyle(fontWeight: FontWeight.w500),
               ),
             ),
@@ -720,8 +701,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
               const Icon(Icons.psychology, color: AppColors.primary, size: 30),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  'Analyse Médicale Clinique',
+                child: Text(AppLocalizations.of(context)!.analyseMedicaleClinique,
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                         color: AppColors.onPrimaryFixedVariant,
@@ -739,14 +719,14 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
             children: [
               Chip(
                 avatar: const Icon(Icons.cake_outlined, size: 16),
-                label: Text('Âge : $age ans'),
+                label: Text(AppLocalizations.of(context)!.ageAns(age)),
                 backgroundColor: AppColors.surfaceContainerLowest,
                 side: BorderSide.none,
                 visualDensity: VisualDensity.compact,
               ),
               Chip(
                 avatar: const Icon(Icons.person_outline, size: 16),
-                label: Text('Sexe : $gender'),
+                label: Text(AppLocalizations.of(context)!.sexeFormat(gender)),
                 backgroundColor: AppColors.surfaceContainerLowest,
                 side: BorderSide.none,
                 visualDensity: VisualDensity.compact,
@@ -754,7 +734,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
               if (candidate != null)
                 Chip(
                   avatar: const Icon(Icons.drive_eta_outlined, size: 16),
-                  label: Text('Permis : ${candidate.licenseClassTargeted.code}'),
+                  label: Text(AppLocalizations.of(context)!.permisFormat(candidate.licenseClassTargeted.code)),
                   backgroundColor: AppColors.surfaceContainerLowest,
                   side: BorderSide.none,
                   visualDensity: VisualDensity.compact,
@@ -766,7 +746,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
           // ── 1. Synthèse Clinique ───────────────────────────
           _buildAISection(
             context,
-            title: 'Synthèse Clinique Dépistage',
+            title: AppLocalizations.of(context)!.syntheseCliniqueDepistage,
             icon: Icons.medical_services_outlined,
             content: result.clinicalSynthesis,
           ),
@@ -775,7 +755,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
           // ── 2. Facteurs Physio (Âge & Sexe) ───────────────
           _buildAISection(
             context,
-            title: 'Impact Physiologique (Âge & Sexe)',
+            title: AppLocalizations.of(context)!.impactPhysiologiqueAgeEtSexeTitle,
             icon: Icons.biotech_outlined,
             content: result.ageAndGenderInsights,
           ),
@@ -784,7 +764,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
           // ── 3. Recommandations ────────────────────────────
           _buildAISection(
             context,
-            title: 'Recommandations Médicales',
+            title: AppLocalizations.of(context)!.recommandationsMedicalesTitle,
             icon: Icons.assignment_turned_in_outlined,
             content: result.recommendations,
           ),
@@ -793,7 +773,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
           // ── 4. Évaluation des Risques Routiers ───────────
           _buildAISection(
             context,
-            title: 'Sécurité & Risques Routiers',
+            title: AppLocalizations.of(context)!.securiteEtRisquesRoutiersTitle,
             icon: Icons.shield_outlined,
             content: result.drivingRiskEvaluation,
           ),
@@ -855,8 +835,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
               const Icon(Icons.grid_view_rounded, color: AppColors.primary, size: 24),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  'Cartographie du Champ Visuel (MRF)',
+                child: Text(AppLocalizations.of(context)!.cartographieDuChampVisuelMrf,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -911,7 +890,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
         VisualFieldHeatmapWidget(result: result, size: 220),
         const SizedBox(height: 8),
         Chip(
-          label: Text('Fiabilité : ${result.reliabilityLevel.label}'),
+          label: Text(AppLocalizations.of(context)!.fiabiliteLabelFormat(result.reliabilityLevel.label)),
           backgroundColor: relColor.withValues(alpha: 0.15),
           side: BorderSide(color: relColor),
           labelStyle: TextStyle(color: relColor, fontWeight: FontWeight.bold, fontSize: 11),

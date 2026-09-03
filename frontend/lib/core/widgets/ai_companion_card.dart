@@ -1,3 +1,4 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 
@@ -106,7 +107,7 @@ class _AiCompanionCardState extends State<AiCompanionCard>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Assistant Médical IA',
+                            AppLocalizations.of(context)!.assistantMedicalIaTitle,
                             style: TextStyle(
                               color: Colors.white.withValues(alpha: 0.8),
                               fontSize: 12,
@@ -115,7 +116,7 @@ class _AiCompanionCardState extends State<AiCompanionCard>
                             ),
                           ),
                           Text(
-                            'Bonjour ${widget.userName}',
+                            AppLocalizations.of(context)!.bonjourUser(widget.userName),
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 20,

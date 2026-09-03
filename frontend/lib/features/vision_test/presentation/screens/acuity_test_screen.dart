@@ -1,3 +1,4 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -6,21 +7,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/ai/optotype_calculator.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/services/guided_tour_provider.dart';
-import '../../../../core/services/letter_recognizer.dart';
 import '../../../../core/services/speech_service.dart';
 import '../../../../core/services/voice_alert.dart';
 import '../../../../core/widgets/ai_hud_header.dart';
-import '../../../../core/widgets/interactive_app_tutorial_overlay.dart';
-import '../../../../core/widgets/page_tutorial_overlay.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../domain/entities/clinical_test_models.dart';
 import '../../domain/entities/test_entities.dart';
 import '../../domain/entities/vision_thresholds.dart';
+import '../../domain/services/acuity_voice_validator.dart';
 import '../providers/screening_context_provider.dart';
 import '../providers/test_session_provider.dart';
 import '../widgets/snellen_e_widget.dart';
-
 /// Écran de test d'acuité visuelle — un œil après l'autre.
 class AcuityTestScreen extends ConsumerStatefulWidget {
   const AcuityTestScreen({super.key});
@@ -57,7 +54,7 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
     'Z',
   ];
 
-  final _speechService = SpeechService();
+  final _voiceValidator = AcuityVoiceValidator();
   bool _speechReady = false;
   bool _isListening = false;
   String _spokenText = '';
@@ -77,7 +74,10 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
       if (!_testStarted) {
         ref.read(testSessionProvider.notifier).startAcuityTest();
         _testStarted = true;
-        await VoiceAlert.speak('Test d\'acuité visuelle. Cachez votre œil gauche et lisez les lettres affichées.');
+        await VoiceAlert.speak(
+          AppLocalizations.of(context)!.acuityTestVoiceInstruction1,
+          languageCode: Localizations.localeOf(context).languageCode,
+        );
         if (mounted) {
           _initSpeech();
         }
@@ -89,7 +89,7 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _silenceTimer?.cancel();
-    _speechService.dispose();
+    _voiceValidator.dispose();
     VoiceAlert.stop();
     super.dispose();
   }
@@ -98,7 +98,7 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final session = ref.read(testSessionProvider);
     if (state == AppLifecycleState.paused) {
-      _speechService.cancelListening();
+      _voiceValidator.cancel();
       setState(() => _isListening = false);
       if (session.currentStatus == TestStatus.inProgress) {
         _interruptedDuringTest = true;
@@ -136,30 +136,7 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
       _statusMessage = null;
     });
 
-    final success = await _speechService.initialize(
-      onResult: (recognizedWords, isFinal) {
-        if (!mounted) return;
-        final words = recognizedWords.trim();
-        if (words.isNotEmpty) {
-          setState(() => _spokenText = words.toUpperCase());
-        }
-
-        final letter = LetterRecognizer.recognize(words);
-        if (letter != null) {
-          _stopListening();
-          _answer(letter);
-          return;
-        }
-
-        if (isFinal) {
-          _stopListening();
-          Future.delayed(const Duration(milliseconds: 300), () {
-            if (mounted && !_speechFailed && _testStarted) {
-              _startListening();
-            }
-          });
-        }
-      },
+    final success = await _voiceValidator.initialize(
       onStatusChanged: (status) {
         if (!mounted) return;
         setState(() {
@@ -170,15 +147,17 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
         if (!mounted) return;
         debugPrint("[AcuityTestScreen] Erreur vocale: $errorMsg (permanent: $permanent)");
         if (permanent ||
-            _speechService.status == SpeechStatus.permissionDenied ||
-            _speechService.status == SpeechStatus.permissionPermanentlyDenied ||
-            _speechService.status == SpeechStatus.engineUnavailable) {
+            _voiceValidator.status == SpeechStatus.permissionDenied ||
+            _voiceValidator.status == SpeechStatus.permissionPermanentlyDenied ||
+            _voiceValidator.status == SpeechStatus.engineUnavailable) {
           setState(() {
+            _isListening = false;
             _speechFailed = true;
             _statusMessage = errorMsg;
           });
         } else {
           setState(() {
+            _isListening = false;
             _spokenText = '';
             _statusMessage = 'Rien entendu. Appuyez sur le micro pour réessayer.';
           });
@@ -191,7 +170,7 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
       _speechReady = success;
       _speechFailed = !success;
       if (!success) {
-        _statusMessage = _speechService.lastErrorMsg ?? 'Erreur d\'initialisation du micro';
+        _statusMessage = 'Erreur d\'initialisation du micro';
       }
     });
 
@@ -202,33 +181,44 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
 
   void _startListening() {
     if (!_speechReady || _speechFailed) return;
+    final session = ref.read(testSessionProvider);
+    final targetLetter = session.currentLetter;
+
     setState(() {
       _spokenText = '';
     });
 
-    _speechService.startListening(
-      listenFor: const Duration(seconds: 15),
-      pauseFor: const Duration(seconds: 3),
+    _voiceValidator.listenForOptotypeResponse(
+      targetLetter: targetLetter,
+      onResultValidated: (result) {
+        if (!mounted) return;
+        if (result.recognizedText.isNotEmpty) {
+          setState(() => _spokenText = result.recognizedText.toUpperCase());
+        }
+
+        if (result.accepted && result.letter != null) {
+          _voiceValidator.stop();
+          _answer(result.letter!);
+        }
+      },
     );
 
     _silenceTimer?.cancel();
     _silenceTimer = Timer(const Duration(seconds: 8), () {
       if (!mounted) return;
       if (_isListening) {
-        _speechService.stopListening();
+        _voiceValidator.stop();
       }
     });
   }
 
-  void _stopListening() {
-    _silenceTimer?.cancel();
-    _speechService.stopListening();
-    if (mounted) {
-      setState(() => _isListening = false);
-    }
-  }
+
+  bool _answerInProgress = false;
 
   void _answer(String letter) {
+    if (_answerInProgress) return;
+    _answerInProgress = true;
+
     final session = ref.read(testSessionProvider);
     final correctLetter = session.currentLetter;
     final correct = letter.toUpperCase() == correctLetter.toUpperCase();
@@ -261,6 +251,8 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
         return;
       }
 
+      _answerInProgress = false;
+
       if (ref.read(settingsProvider).voiceValidation) {
         _startListening();
       }
@@ -272,10 +264,8 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
     final session = ref.watch(testSessionProvider);
     final contextInfo = ref.watch(screeningContextProvider);
     final settings = ref.watch(settingsProvider);
-    final tourState = ref.watch(guidedTourProvider);
-    final isTourActive = tourState.isActive && tourState.stage == TourStage.acuityTest;
 
-    final eyeLabel = _eyeLabel(session.currentEye);
+    final eyeLabel = _eyeLabel(context, session.currentEye);
     final letter = session.currentLetter;
     final idx = session.currentLetterIndex;
     final progress = (idx + 1) / 10;
@@ -286,55 +276,55 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
         Scaffold(
           backgroundColor: AppColors.surfaceContainerLowest,
           body: SafeArea(
-            child: Column(
-              children: [
-                _buildTopBar(context, eyeLabel, progress),
-                _buildInstruction(context, eyeLabel, session.currentEye, settings),
-                if (_cheatWarningVisible) _buildCheatWarningBanner(context),
-                Expanded(
-                  child: _buildOptotypeCard(
-                    context,
-                    letter,
-                    session,
-                    fontSize,
-                    contextInfo,
-                    settings,
-                  ),
-                ),
-                _buildAnswerArea(context, session, settings),
-              ],
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxHeight < 550) {
+                  return SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        _buildTopBar(context, eyeLabel, progress),
+                        _buildInstruction(context, eyeLabel, session.currentEye, settings),
+                        if (_cheatWarningVisible) _buildCheatWarningBanner(context),
+                        SizedBox(
+                          height: 250,
+                          child: _buildOptotypeCard(
+                            context,
+                            letter,
+                            session,
+                            fontSize,
+                            contextInfo,
+                            settings,
+                          ),
+                        ),
+                        _buildAnswerArea(context, session, settings),
+                      ],
+                    ),
+                  );
+                }
+                
+                return Column(
+                  children: [
+                    _buildTopBar(context, eyeLabel, progress),
+                    _buildInstruction(context, eyeLabel, session.currentEye, settings),
+                    if (_cheatWarningVisible) _buildCheatWarningBanner(context),
+                    Expanded(
+                      child: _buildOptotypeCard(
+                        context,
+                        letter,
+                        session,
+                        fontSize,
+                        contextInfo,
+                        settings,
+                      ),
+                    ),
+                    _buildAnswerArea(context, session, settings),
+                  ],
+                );
+              },
             ),
           ),
         ),
 
-        if (isTourActive)
-          PageTutorialOverlay(
-            pageTitle: 'Tutoriel — Test Acuité',
-            steps: const [
-              TutorialStepInfo(
-                title: 'Optotype Snellen LogMAR',
-                description:
-                    'L\'écran présente un symbole ou une lettre de taille adaptée à la distance pour évaluer la vision.',
-                icon: Icons.visibility_rounded,
-                targetAlignment: Alignment(0, -0.2),
-                targetHeightRatio: 0.3,
-              ),
-              TutorialStepInfo(
-                title: 'Validation Vocale ou Clavier',
-                description:
-                    'Dites la lettre à haute voix (reconnaissance vocale active) ou appuyez sur le pavé tactile.',
-                icon: Icons.mic_rounded,
-                targetAlignment: Alignment(0, 0.6),
-                targetHeightRatio: 0.28,
-              ),
-            ],
-            onComplete: () {
-              ref.read(guidedTourProvider.notifier).advanceFromAcuityTest(context);
-            },
-            onSkipAll: () {
-              ref.read(guidedTourProvider.notifier).stopTour();
-            },
-          ),
       ],
     );
   }
@@ -364,7 +354,7 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
                   icon: const Icon(Icons.close, size: 22, color: AppColors.textMain),
                   onPressed: () => context.go('/dashboard'),
                 ),
-                const Text(
+                Text(
                   'Épreuve d\'Acuité Visuelle IA',
                   style: TextStyle(
                     fontFamily: 'Poppins',
@@ -419,6 +409,13 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
                   ),
             ),
           ),
+          IconButton(
+            icon: const Icon(Icons.volume_up_rounded, color: AppColors.primaryNavy, size: 20),
+            tooltip: AppLocalizations.of(context)!.reecouterLaConsigne,
+            onPressed: () {
+              VoiceAlert.speak(AppLocalizations.of(context)!.cachezVotreOeilEtLisez(otherEye, readHint), languageCode: Localizations.localeOf(context).languageCode);
+            },
+          ),
         ],
       ),
     );
@@ -436,7 +433,7 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
       ),
       child: Row(
         children: [
-          Icon(Icons.visibility_off, size: 18, color: AppColors.onTertiaryContainer),
+          const Icon(Icons.visibility_off, size: 18, color: AppColors.onTertiaryContainer),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -575,8 +572,7 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
             _buildVoiceIndicator(context),
             const SizedBox(height: 10),
           ],
-          Text(
-            'Ou sélectionnez la lettre :',
+          Text(AppLocalizations.of(context)!.ouSelectionnezLaLettre,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: AppColors.onSurfaceVariant.withValues(alpha: 0.6),
                 ),
@@ -606,7 +602,7 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
                     ),
                     child: Text(
                       l,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w600,
                         fontFamily: 'Courier Prime',
@@ -625,7 +621,7 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
 
   Widget _buildVoiceIndicator(BuildContext context) {
     if (_speechFailed) {
-      final status = _speechService.status;
+      final status = _voiceValidator.status;
       final isPermanentlyDenied = status == SpeechStatus.permissionPermanentlyDenied;
       final isEngineUnavailable = status == SpeechStatus.engineUnavailable;
 
@@ -647,12 +643,11 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
       return GestureDetector(
         onTap: () async {
           if (isPermanentlyDenied) {
-            await _speechService.openSettings();
+            await _voiceValidator.openSettings();
           } else if (isEngineUnavailable) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'Le service de reconnaissance vocale Google (RecognitionService) est absent ou nécessite une mise à jour sur cet appareil. Utilisez le clavier visuel ci-dessous.',
+              SnackBar(
+                content: Text(AppLocalizations.of(context)!.leServiceDeReconnaissanceVocaleGoogleRecognitionserviceEst,
                 ),
                 duration: Duration(seconds: 4),
               ),
@@ -727,9 +722,15 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
     return GestureDetector(
       onTap: () {
         if (_isListening) {
-          _speechService.cancelListening();
+          // L'utilisateur tape pour arrêter et valider
           setState(() => _isListening = false);
+          _voiceValidator.stop();
         } else {
+          // L'utilisateur tape pour commencer l'enregistrement
+          setState(() {
+            _isListening = true; // Mise à jour immédiate de l'UI
+            _spokenText = '';
+          });
           _startListening();
         }
       },
@@ -772,9 +773,9 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
             Text(
               _isListening
                   ? (_spokenText.isEmpty
-                      ? 'Je vous écoute...'
+                      ? AppLocalizations.of(context)!.jeVousEcoute
                       : '« $_spokenText »')
-                  : 'Appuyez pour parler',
+                  : AppLocalizations.of(context)!.appuyezPourParler,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: _isListening
                         ? AppColors.secondary
@@ -788,12 +789,12 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
     );
   }
 
-  String _eyeLabel(EyeSide eye) {
+  String _eyeLabel(BuildContext context, EyeSide eye) {
     switch (eye) {
       case EyeSide.od:
-        return 'Œil Droit (OD) — cachez l\'œil gauche';
+        return AppLocalizations.of(context)!.oeilDroitOdCachezLoeilGauche;
       case EyeSide.og:
-        return 'Œil Gauche (OG) — cachez l\'œil droit';
+        return AppLocalizations.of(context)!.oeilGaucheOgCachezLoeilDroit;
     }
   }
 }

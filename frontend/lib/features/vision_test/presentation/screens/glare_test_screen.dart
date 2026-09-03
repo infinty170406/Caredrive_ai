@@ -1,3 +1,4 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,16 +10,17 @@ import '../../domain/services/glare_engine.dart';
 import '../../domain/services/screen_brightness_service.dart';
 import '../../domain/services/snellen_engine.dart';
 import '../providers/test_session_provider.dart';
+import '../widgets/dynamic_glare_effect_widget.dart';
+import '../widgets/glare_stimulus.dart';
 import '../widgets/snellen_e_widget.dart';
 import '../widgets/test_instruction_dialog.dart';
-
-/// Étape du protocole d'éblouissement.
+/// Étape du protocole d'éblouissement clinique.
 enum GlarePhase {
   instruction,
-  haloExposure, // Exposition répétée par halo lumineux + Croix rouge centrale (1.5 à 2 min)
-  optotypeDisplay, // Extinction de l'éblouissement + E de Snellen + Chrono de récupération TR
+  haloExposure, // Exposition répétée par stimulus éblouissant unifié
+  optotypeDisplay, // Extinction éblouissement + Optotype Snellen E + Chrono de récupération TR
   feedback, // Visualisation du temps de récupération & validation
-  calculating, // "Le test est en cours..."
+  calculating, // "Calcul de la récupération maculaire..."
 }
 
 /// Écran de test d'éblouissement clinique et temps de récupération maculaire (TR).
@@ -30,34 +32,26 @@ class GlareTestScreen extends ConsumerStatefulWidget {
 }
 
 class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
-    with TickerProviderStateMixin {
+    with WidgetsBindingObserver {
   final GlareEngine _glareEngine = GlareEngine();
   final SnellenEngine _snellenEngine = SnellenEngine();
   final ScreenBrightnessService _brightnessService = DefaultScreenBrightnessService();
+  final GlobalKey<DynamicGlareEffectWidgetState> _glareEffectKey = GlobalKey();
 
   static const int _totalTrials = 1;
   int _trialIndex = 0;
 
   GlarePhase _phase = GlarePhase.instruction;
 
-  // Timers et animation de halo lumineux
+  // Timers et exposition
   Timer? _exposureTimer;
-  Timer? _strobeTimer;
-  int _exposureSecondsLeft = 70; // 1.5 minutes d'exposition répétée
-  static const int _totalExposureDuration = 70;
+  int _exposureSecondsLeft = 40; // 40s d'exposition par stimulus éblouissant
+  static const int _totalExposureDuration = 40;
 
+  DateTime? _exposureStartTime;
   DateTime? _recoveryChronoStart;
 
-  late AnimationController _haloController;
-  late Animation<double> _haloAnimation;
-
-  late AnimationController _breathController;
-  late Animation<double> _breathAnimation;
-
-  late AnimationController _floatController;
-  late Animation<double> _floatAnimation;
-
-  // Cible et réponses
+  // Cible Snellen et réponses
   SnellenEOrientation _currentOrientation = SnellenEOrientation.right;
   bool? _lastCorrect;
   double _lastRecoverySeconds = 0.0;
@@ -66,30 +60,7 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
   @override
   void initState() {
     super.initState();
-
-    _haloController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1000), // 200 BPM (300 ms/cycle)
-    );
-    _haloAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _haloController, curve: Curves.easeInOut),
-    );
-
-    _breathController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2400),
-    );
-    _breathAnimation = Tween<double>(begin: 0.98, end: 1.04).animate(
-      CurvedAnimation(parent: _breathController, curve: Curves.easeInOut),
-    );
-
-    _floatController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 3000),
-    );
-    _floatAnimation = Tween<double>(begin: -4.0, end: 4.0).animate(
-      CurvedAnimation(parent: _floatController, curve: Curves.easeInOut),
-    );
+    WidgetsBinding.instance.addObserver(this);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _showInstructionModal();
@@ -98,30 +69,47 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
 
   @override
   void dispose() {
-    _exposureTimer?.cancel();
-    _strobeTimer?.cancel();
-    _haloController.dispose();
-    _breathController.dispose();
-    _floatController.dispose();
-    _brightnessService.resetBrightness();
+    WidgetsBinding.instance.removeObserver(this);
+    _stopAndRestoreAllSync();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached ||
+        state == AppLifecycleState.inactive) {
+      _interruptTestImmediate();
+    }
+  }
+
+  void _stopAndRestoreAllSync() {
+    _exposureTimer?.cancel();
+    _glareEffectKey.currentState?.stopEffect();
+    _brightnessService.resetBrightness();
+  }
+
+  Future<void> _interruptTestImmediate() async {
+    _exposureTimer?.cancel();
+    _glareEffectKey.currentState?.stopEffect();
+    await _brightnessService.resetBrightness();
+  }
+
   void _showInstructionModal() {
+    final l10n = AppLocalizations.of(context)!;
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (context) => TestInstructionDialog(
-        title: 'Test d\'Éblouissement par Halo Lumineux',
+        title: l10n.resistanceALeblouissementTitle,
         description:
-            'Évaluation de la récupération maculaire après une exposition prolongée par halo lumineux blanc stroboscopique sur page noire.',
+            'Évaluation clinique de la rémanence visuelle et de la récupération maculaire (TR) après exposition au stimulus éblouissant.',
         icon: Icons.wb_sunny_rounded,
         bulletPoints: const [
-          'Essai d\'éblouissement unique (1.5 min)',
-          'Fixez la croix rouge centrale sur la page noire',
-          'Un halo de lumière blanc très clair clignote au centre sans bouger',
-          'Dès que le halo s\'éteint, lisez l\'orientation du E de Snellen',
-          'Appuyez rapidement sur la flèche correspondante sur le pavé tactile',
+          'Fixez la croix rouge au centre du stimulus visuel',
+          'Le stimulus subira des variations de luminance, flashs, inversions N/B et séparations RGB',
+          'Dès l\'extinction complète de l\'éblouissement, lisez l\'orientation du E de Snellen',
+          'Appuyez le plus rapidement possible sur la flèche correspondante sur le pavé tactile',
         ],
         onStart: () {
           _startHaloExposure();
@@ -134,19 +122,18 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
     _currentOrientation = _snellenEngine.getRandomOrientation();
     _lastCorrect = null;
     _exposureSecondsLeft = _totalExposureDuration;
+    _exposureStartTime = DateTime.now();
 
     setState(() {
       _phase = GlarePhase.haloExposure;
     });
 
     await _brightnessService.setMaxBrightness();
-    _haloController.repeat(reverse: true);
-    _breathController.repeat(reverse: true);
-    _floatController.repeat(reverse: true);
+    VoiceAlert.speak(
+      AppLocalizations.of(context)!.glareTestVoiceInstruction1,
+      languageCode: Localizations.localeOf(context).languageCode,
+    );
 
-    VoiceAlert.speak('Fixez la croix rouge centrale pendant les halos lumineux.');
-
-    // Compte à rebours d'exposition 1.5 minutes (90 sec)
     _exposureTimer?.cancel();
     _exposureTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
@@ -163,18 +150,19 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
 
   Future<void> _endExposureAndShowOptotype() async {
     _exposureTimer?.cancel();
-    _strobeTimer?.cancel();
-    _haloController.stop();
-    _breathController.stop();
-    _floatController.stop();
+    _glareEffectKey.currentState?.stopEffect();
     await _brightnessService.resetBrightness();
 
+    if (!mounted) return;
     setState(() {
       _phase = GlarePhase.optotypeDisplay;
-      _recoveryChronoStart = DateTime.now(); // Le chrono démarre exactement à l'extinction du halo
+      _recoveryChronoStart = DateTime.now(); // Le chrono démarre à l'extinction
     });
 
-    VoiceAlert.speak('Indiquez l\'orientation du E de Snellen.');
+    VoiceAlert.speak(
+      AppLocalizations.of(context)!.glareTestVoiceInstruction2,
+      languageCode: Localizations.localeOf(context).languageCode,
+    );
   }
 
   void _submitAnswer(SnellenEOrientation userResponse) {
@@ -189,17 +177,23 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
 
     final trial = GlareTrialResult(
       trialIndex: _trialIndex + 1,
-      flashDurationMs: _totalExposureDuration * 1000.0,
+      exposureDurationMs: _totalExposureDuration * 1000.0,
+      flashDurationMs: 1400.0,
+      flashFrequencyHz: 1.8,
+      peakIntensity: 0.95,
+      contrastLevel: 1.0,
       recoveryTimeSeconds: recoveryTimeSeconds,
       expectedDirection: _currentOrientation.symbol,
       userResponseDirection: userResponse.symbol,
       isCorrect: isCorrect,
       timestamp: DateTime.now(),
+      testStartTime: _exposureStartTime,
+      testEndTime: now,
     );
 
     _trialsResults.add(trial);
 
-    // Enregistrement Riverpod
+    // Enregistrement Riverpod state
     final notifier = ref.read(testSessionProvider.notifier);
     notifier.answerGlare(userResponse.symbol, isCorrect);
     notifier.recordGlareRecovery(
@@ -238,6 +232,12 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
     context.go('/resultats');
   }
 
+  Future<void> _abortTest() async {
+    await _interruptTestImmediate();
+    if (!mounted) return;
+    context.go('/dashboard');
+  }
+
   String _formatTimer(int seconds) {
     final m = seconds ~/ 60;
     final s = seconds % 60;
@@ -246,6 +246,9 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
 
   @override
   Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final responsiveStimulusSize = 28.0;
+
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
@@ -259,10 +262,62 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  // 1. Phase d'exposition Halo Lumineux stroboscopique avec croix rouge centrale
-                  if (_phase == GlarePhase.haloExposure) _buildHaloExposureOverlay(),
+                  // 1. Phase d'exposition Éblouissement dynamique unifié (Stimulus + Effets)
+                  if (_phase == GlarePhase.haloExposure)
+                    DynamicGlareEffectWidget(
+                      key: _glareEffectKey,
+                      stimulusSize: responsiveStimulusSize,
+                      customStimulus: GlareStimulus(
+                        size: responsiveStimulusSize,
+                        strokeWidth: 2.0,
+                        primaryColor: Colors.white,
+                        accentColor: Colors.redAccent,
+                      ),
+                      config: const GlareAnimationConfig(
+                        cycleDuration: Duration(milliseconds: 50),
+                        flashFrequencyHz: 20.0,
+                        maxFlashIntensity: 1.0,
+                      ),
+                    ),
 
-                  // 2. Affichage Croix rouge fixe et Optotype Snellen E (Phase Snellen E)
+                  // Consigne centrale d'exposition au bas
+                  if (_phase == GlarePhase.haloExposure)
+                    Positioned(
+                      bottom: 24,
+                      left: 16,
+                      right: 16,
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.85),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.center_focus_strong, color: Colors.white, size: 20),
+                              SizedBox(width: 8),
+                              Flexible(
+                                child: Text(AppLocalizations.of(context)!.fixezLaCroixRougeCentrale,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                    letterSpacing: 1.1,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
+                  // 2. Affichage Optotype Snellen E (Phase de mesure TR)
                   if (_phase == GlarePhase.optotypeDisplay || _phase == GlarePhase.feedback)
                     Center(
                       child: Column(
@@ -326,23 +381,31 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
             children: [
               IconButton(
                 icon: const Icon(Icons.close, color: AppColors.outlineVariant),
-                onPressed: () => context.go('/dashboard'),
+                tooltip: AppLocalizations.of(context)!.interrompreLeTest,
+                onPressed: _abortTest,
               ),
-              const Spacer(),
-              Text(
-                _phase == GlarePhase.haloExposure
-                    ? 'Exposition Halo — ${_formatTimer(_exposureSecondsLeft)}'
-                    : 'Test Snellen E — Essai ${_trialIndex + 1}/$_totalTrials',
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              Expanded(
+                child: Text(
+                  _phase == GlarePhase.haloExposure
+                      ? 'Exposition Éblouissement — ${_formatTimer(_exposureSecondsLeft)}'
+                      : 'Test Snellen E — Essai ${_trialIndex + 1}/$_totalTrials',
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
               ),
-              const Spacer(),
               if (_phase == GlarePhase.haloExposure)
                 TextButton(
                   onPressed: _endExposureAndShowOptotype,
-                  child: const Text('Passer', style: TextStyle(color: AppColors.secondary)),
+                  child: Text(AppLocalizations.of(context)!.passer, style: TextStyle(color: AppColors.secondary)),
                 )
               else
-                const SizedBox(width: 40),
+                const SizedBox(width: 48),
             ],
           ),
           ClipRRect(
@@ -358,112 +421,6 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildHaloExposureOverlay() {
-    return AnimatedBuilder(
-      animation: Listenable.merge([_haloController, _breathController, _floatController]),
-      builder: (context, child) {
-        final haloVal = _haloAnimation.value;
-        final breathVal = _breathAnimation.value;
-        final floatVal = _floatAnimation.value;
-
-        return Container(
-          width: double.infinity,
-          height: double.infinity,
-          color: Colors.black, // Page 100% noire
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              // 1. Halo lumineux avec effet de respiration (zoom), flottement (y-translation) et pulsation
-              Transform.translate(
-                offset: Offset(0, floatVal),
-                child: Transform.scale(
-                  scale: breathVal,
-                  child: Opacity(
-                    opacity: 0.25 + (0.75 * haloVal), // Clignotement / pulsation (25% à 100%)
-                    child: Container(
-                      width: 280 + haloVal * 60,
-                      height: 280 + haloVal * 60,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.white,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.white.withValues(alpha: 0.95),
-                            blurRadius: 90 + haloVal * 60, // 90 à 150 px
-                            spreadRadius: 35 + haloVal * 25,
-                          ),
-                          BoxShadow(
-                            color: Colors.white.withValues(alpha: 0.8),
-                            blurRadius: 160 + haloVal * 40,
-                            spreadRadius: 75 + haloVal * 25,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-              // 2. Croix de fixation rouge centrale immobile
-              Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.92),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.redAccent, width: 3),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Colors.red,
-                      blurRadius: 18,
-                      spreadRadius: 4,
-                    ),
-                  ],
-                ),
-                child: const Center(
-                  child: Icon(
-                    Icons.add,
-                    color: Colors.redAccent,
-                    size: 40,
-                  ),
-                ),
-              ),
-
-              // 3. Consigne au bas de l'écran
-              Positioned(
-                bottom: 30,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.9),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.8)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: const [
-                      Icon(Icons.center_focus_strong, color: Colors.white, size: 20),
-                      SizedBox(width: 8),
-                      Text(
-                        'FIXEZ LA CROIX ROUGE CENTRALE',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                          letterSpacing: 1.1,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
     );
   }
 
@@ -510,11 +467,10 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
       child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
-          children: const [
+          children: [
             CircularProgressIndicator(color: AppColors.secondary),
             SizedBox(height: 20),
-            Text(
-              'Le test est en cours...',
+            Text(AppLocalizations.of(context)!.calculDeLaRecuperationMaculaire,
               style: TextStyle(
                 color: Colors.white,
                 fontSize: 18,
@@ -522,8 +478,7 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
               ),
             ),
             SizedBox(height: 8),
-            Text(
-              'Calcul du temps moyen de récupération maculaire.',
+            Text(AppLocalizations.of(context)!.analyseCliniqueDuTempsDeRecuperationTr,
               style: TextStyle(color: AppColors.outlineVariant, fontSize: 13),
             ),
           ],

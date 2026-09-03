@@ -1,6 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 
 /// Rapport d'analyse médicale IA reçu du backend centralisé.
 class GeminiAnalysisResult {
@@ -100,6 +100,8 @@ class GeminiAnalysisResult {
 /// AUCUN APPEL DIRECT À GEMINI/OPENAI NI AUCUNE CLÉ API DANS LE FRONTEND.
 class GeminiService {
   final String backendBaseUrl;
+  final HttpClient _client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 10);
 
   GeminiService({String? baseUrl})
       : backendBaseUrl = baseUrl ??
@@ -130,13 +132,15 @@ class GeminiService {
           : '$backendBaseUrl/$sessionId/ai-report';
 
       debugPrint('[GeminiService] Requête rapport IA: $url');
-      final response = await http.get(
-        Uri.parse(url),
-        headers: {'Content-Type': 'application/json'},
-      );
+      final uri = Uri.parse(url);
+      final request = await _client.getUrl(uri);
+      request.headers.contentType = ContentType.json;
+      request.headers.set('Accept', 'application/json');
+      final response = await request.close();
+      final responseBody = await response.transform(utf8.decoder).join();
 
       if (response.statusCode == 200) {
-        final body = jsonDecode(response.body) as Map<String, dynamic>;
+        final body = jsonDecode(responseBody) as Map<String, dynamic>;
         final data = body['data'] as Map<String, dynamic>?;
         if (data != null) {
           return GeminiAnalysisResult.fromJson(data);

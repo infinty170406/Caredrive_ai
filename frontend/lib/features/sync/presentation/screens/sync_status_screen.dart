@@ -1,3 +1,4 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -14,9 +15,10 @@ class SyncStatusScreen extends ConsumerStatefulWidget {
 class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
   bool _isSyncing = false;
   int _pendingItemsCount = 3; // Simulated local Isar queue items
-  String? _lastSyncStatus = 'Dernière synchro: Aujourd\'hui à 00:20 (3 sessions poussées)';
+  String? _lastSyncStatus;
 
   Future<void> _triggerManualSync() async {
+    final l10n = AppLocalizations.of(context)!;
     setState(() {
       _isSyncing = true;
     });
@@ -42,9 +44,9 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
         _isSyncing = false;
         if (response['success'] != false) {
           _pendingItemsCount = 0;
-          _lastSyncStatus = 'Synchronisation réussie avec le cloud central (sync-service RabbitMQ)';
+          _lastSyncStatus = l10n.synchroReussieBroker;
         } else {
-          _lastSyncStatus = 'Échec de synchronisation: ${response['message']}';
+          _lastSyncStatus = l10n.echecSynchro(response['message'] ?? '');
         }
       });
     }
@@ -52,11 +54,12 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final healthAsync = ref.watch(backendHealthProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Gestionnaire de Synchronisation Hors-Ligne'),
+        title: Text(l10n.gestionnaireDeSynchronisationHorsLigne),
         backgroundColor: AppColors.primaryBlue,
         foregroundColor: Colors.white,
       ),
@@ -90,13 +93,13 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  isOnline ? 'Connecté au Broker Cloud' : 'Mode Hors-Ligne Actif',
+                                  isOnline ? l10n.connecteBrokerCloud : l10n.modeHorsLigneActif,
                                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                                 ),
                                 Text(
                                   isOnline
-                                      ? 'Kong API Gateway (Port 8000) en ligne'
-                                      : 'Stockage local Isar/SQLite actif (CDC PowerSync)',
+                                      ? l10n.kongApiGatewayEnLigne
+                                      : l10n.stockageLocalIsarSqlite,
                                   style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
                                 ),
                               ],
@@ -105,7 +108,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
                         ],
                       ),
                       loading: () => const LinearProgressIndicator(),
-                      error: (_, __) => const Text('Erreur de test de connectivité'),
+                      error: (_, __) => Text(l10n.erreurDeTestDeConnectivite),
                     ),
                   ],
                 ),
@@ -120,20 +123,20 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
                 padding: const EdgeInsets.all(20.0),
                 child: Column(
                   children: [
-                    _buildRow('Éléments en attente de synchro', '$_pendingItemsCount d\'enregistrements'),
+                    _buildRow(l10n.elementsEnAttenteSynchro, l10n.pendingItemsCount(_pendingItemsCount)),
                     const Divider(height: 24),
-                    _buildRow('Politique de relance', 'Repli Exponentiel (Backoff + Gigue)'),
+                    _buildRow(l10n.politiqueDeRelance, l10n.repliExponentiel),
                     const Divider(height: 24),
-                    _buildRow('Protocole de Conflit', 'Last-Write-Wins (LWW) sur updatedAt'),
+                    _buildRow(l10n.protocoleDeConflit, l10n.lastWriteWins),
                     const Divider(height: 24),
-                    _buildRow('Canal de Transport', 'WebSocket TLS & HTTPS REST API'),
+                    _buildRow(l10n.canalDeTransport, 'WebSocket TLS & HTTPS REST API'),
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 24),
 
-            if (_lastSyncStatus != null) ...[
+            if (_lastSyncStatus != null || _lastSyncStatus == null) ...[
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
@@ -142,7 +145,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
                   border: Border.all(color: Colors.blue.shade200),
                 ),
                 child: Text(
-                  _lastSyncStatus!,
+                  _lastSyncStatus ?? l10n.derniereSynchroAujourdhui,
                   style: TextStyle(color: Colors.blue.shade900, fontSize: 13, fontWeight: FontWeight.w600),
                 ),
               ),
@@ -150,7 +153,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
             ],
 
             CaredriveButton(
-              label: 'Forcer la Synchronisation Maintenant',
+              label: l10n.synchroniserMaintenant,
               isLoading: _isSyncing,
               onPressed: _triggerManualSync,
             ),

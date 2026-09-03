@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../domain/entities/test_entities.dart';
 import '../../domain/services/scoring_engine.dart';
 import 'test_session_provider.dart';
 

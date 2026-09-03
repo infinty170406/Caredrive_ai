@@ -1,3 +1,4 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,7 +7,6 @@ import '../../../../core/services/guided_tour_provider.dart';
 import '../../../../core/widgets/caredrive_button.dart';
 import '../../../../core/widgets/interactive_app_tutorial_overlay.dart';
 import '../../../../core/widgets/modern_bottom_nav.dart';
-import '../../../../core/widgets/page_tutorial_overlay.dart';
 import '../../../vision_test/domain/entities/test_entities.dart';
 import '../../../vision_test/presentation/providers/test_session_provider.dart';
 import '../../../vision_test/presentation/providers/test_history_provider.dart';
@@ -16,25 +16,55 @@ import '../../../profile/presentation/providers/profile_provider.dart';
 class DriverSearchHistoryScreen extends ConsumerWidget {
   const DriverSearchHistoryScreen({super.key});
 
+  List<TutorialStepInfo> _getHistorySteps(BuildContext context) {
+    return [
+      TutorialStepInfo(
+        title: AppLocalizations.of(context)!.historiqueDesDepistagesVisuels,
+        description:
+            'Retrouvez ici la liste de vos examens passés, vos scores d\'acuité visuelle et l\'évolution de vos résultats au fil du temps.',
+        icon: Icons.history_rounded,
+        targetAlignment: const Alignment(0, -0.2),
+        targetHeightRatio: 0.35,
+      ),
+      TutorialStepInfo(
+        title: AppLocalizations.of(context)!.passageAuxCertificatsTitle,
+        description:
+            AppLocalizations.of(context)!.passageAuxCertificatsSubtitle,
+        icon: Icons.workspace_premium_rounded,
+        targetAlignment: const Alignment(0, 0.4),
+        targetHeightRatio: 0.25,
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(userProfileProvider);
     final historyList = ref.watch(testHistoryProvider);
     final currentSession = ref.watch(testSessionProvider);
-    final tourState = ref.watch(guidedTourProvider);
-    final isTourActive = tourState.isActive && tourState.stage == TourStage.history;
+    final tourStage = ref.watch(guidedTourProvider);
+    final isTourActive = tourStage == GuidedTourStage.history;
 
-    final hasCurrentActiveSession = currentSession.letterTestsOD.isNotEmpty || currentSession.letterTestsOG.isNotEmpty;
-    final hasAnyHistory = historyList.isNotEmpty || hasCurrentActiveSession;
+    // Filtrer l'historique par l'e-mail de l'utilisateur courant
+    final userEmail = profile?.email?.toLowerCase() ?? '';
+    final filteredHistory = historyList.where((item) {
+      if (userEmail.isNotEmpty) {
+        return item.userEmail.toLowerCase() == userEmail;
+      }
+      return item.userEmail.isEmpty;
+    }).toList();
+
+    final hasCurrentActiveSession = (currentSession.letterTestsOD.isNotEmpty || currentSession.letterTestsOG.isNotEmpty) && currentSession.isFinished == false;
+    final hasAnyHistory = filteredHistory.isNotEmpty || hasCurrentActiveSession;
 
     return Stack(
       children: [
         Scaffold(
           backgroundColor: AppColors.background,
           appBar: AppBar(
-            title: const Text(
-              'Mon Historique',
-              style: TextStyle(fontWeight: FontWeight.bold),
+            title: Text(
+              AppLocalizations.of(context)!.monHistorique,
+              style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             centerTitle: true,
             leading: IconButton(
@@ -73,13 +103,18 @@ class DriverSearchHistoryScreen extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                profile?.name ?? 'Patient (Candidat au Permis)',
+                                profile?.name ?? AppLocalizations.of(context)!.patientCandidatAuPermis,
                                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                                 overflow: TextOverflow.ellipsis,
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Âge: ${profile?.age ?? 30} ans • ${profile?.gender == Gender.homme ? 'Homme' : 'Femme'}',
+                                AppLocalizations.of(context)!.ageEtSexeFormat(
+                                  profile?.age ?? 30,
+                                  profile?.gender == Gender.homme
+                                      ? AppLocalizations.of(context)!.homme
+                                      : AppLocalizations.of(context)!.femme,
+                                ),
                                 style: const TextStyle(color: AppColors.onSurfaceVariant, fontSize: 13),
                               ),
                             ],
@@ -96,16 +131,19 @@ class DriverSearchHistoryScreen extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        'Historique des Dépistages Visuels',
+                        AppLocalizations.of(context)!.historiqueDesDepistagesVisuels,
                         style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontSize: 17),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (historyList.isNotEmpty)
+                    if (filteredHistory.isNotEmpty)
                       TextButton.icon(
                         onPressed: () => ref.read(testHistoryProvider.notifier).clearHistory(),
                         icon: const Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.error),
-                        label: const Text('Effacer', style: TextStyle(color: AppColors.error, fontSize: 12)),
+                        label: Text(
+                          AppLocalizations.of(context)!.effacer,
+                          style: const TextStyle(color: AppColors.error, fontSize: 12),
+                        ),
                       ),
                   ],
                 ),
@@ -115,7 +153,7 @@ class DriverSearchHistoryScreen extends ConsumerWidget {
                   if (hasCurrentActiveSession)
                     _buildHistoryCard(
                       context,
-                      dateStr: 'Session en cours',
+                      dateStr: AppLocalizations.of(context)!.sessionEnCours,
                       candidateName: profile?.name ?? 'Patient',
                       licenseClass: currentSession.licenseClass.code,
                       aptitude: currentSession.aptitude,
@@ -125,7 +163,7 @@ class DriverSearchHistoryScreen extends ConsumerWidget {
                       onTap: () => context.push('/resultats'),
                     ),
 
-                  ...historyList.map((item) {
+                  ...filteredHistory.map((item) {
                     final dateFormatted = '${item.date.day.toString().padLeft(2, '0')}/${item.date.month.toString().padLeft(2, '0')}/${item.date.year} à ${item.date.hour.toString().padLeft(2, '0')}:${item.date.minute.toString().padLeft(2, '0')}';
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 12),
@@ -150,21 +188,21 @@ class DriverSearchHistoryScreen extends ConsumerWidget {
                       padding: const EdgeInsets.all(28.0),
                       child: Column(
                         children: [
-                          Icon(Icons.history_rounded, size: 48, color: AppColors.outlineVariant),
+                          const Icon(Icons.history_rounded, size: 48, color: AppColors.outlineVariant),
                           const SizedBox(height: 12),
-                          const Text(
-                            'Aucun examen effectué',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                          Text(
+                            AppLocalizations.of(context)!.aucunExamenEffectue,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                           ),
                           const SizedBox(height: 6),
-                          const Text(
-                            'Vos résultats d\'évaluations visuelles apparaîtront ici dès que vous aurez complété un test.',
+                          Text(
+                            AppLocalizations.of(context)!.vosResultatsApparaitrontIci,
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: AppColors.onSurfaceVariant, fontSize: 13),
+                            style: const TextStyle(color: AppColors.onSurfaceVariant, fontSize: 13),
                           ),
                           const SizedBox(height: 20),
                           CaredriveButton(
-                            label: 'Démarrer un dépistage',
+                            label: AppLocalizations.of(context)!.demarrerUnDepistageButton,
                             icon: Icons.visibility_rounded,
                             onPressed: () => context.go('/consentement'),
                           ),
@@ -178,31 +216,16 @@ class DriverSearchHistoryScreen extends ConsumerWidget {
         ),
 
         if (isTourActive)
-          PageTutorialOverlay(
-            pageTitle: 'Tutoriel — Historique',
-            steps: [
-              TutorialStepInfo(
-                title: 'Historique des Dépistages Visuels',
-                description:
-                    'Consultez toutes vos sessions d\'examen passées et en cours.',
-                icon: Icons.history_rounded,
-                targetAlignment: Alignment(0, -0.2),
-                targetHeightRatio: 0.35,
-              ),
-              TutorialStepInfo(
-                title: 'Revue de la Session & PDF',
-                description:
-                    'Cliquez sur n\'importe quelle session pour revoir l\'analyse IA ou régénérer le certificat PDF.',
-                icon: Icons.analytics_rounded,
-                targetAlignment: Alignment(0, 0.4),
-                targetHeightRatio: 0.25,
-              ),
-            ],
-            onComplete: () {
-              ref.read(guidedTourProvider.notifier).stopTour();
+          GuidedTourOverlay(
+            steps: _getHistorySteps(context),
+            stageLabel: 'HISTORIQUE',
+            nextPageButtonLabel: '→ Aller aux Certificats',
+            onNextPage: () {
+              ref.read(guidedTourProvider.notifier).goToStage(GuidedTourStage.certificates);
+              context.go('/attestation-officielle');
             },
-            onSkipAll: () {
-              ref.read(guidedTourProvider.notifier).stopTour();
+            onClose: () {
+              ref.read(guidedTourProvider.notifier).completeTour();
             },
           ),
       ],
@@ -253,7 +276,7 @@ class DriverSearchHistoryScreen extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        'Session — ${_aptitudeText(aptitude)}',
+                        'Session — ${_aptitudeText(context, aptitude)}',
                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                       ),
                     ),
@@ -299,12 +322,12 @@ class DriverSearchHistoryScreen extends ConsumerWidget {
                   TextButton.icon(
                     onPressed: onTap,
                     icon: const Icon(Icons.analytics_rounded, size: 18),
-                    label: const Text('Récap & Analyse IA'),
+                    label: Text(AppLocalizations.of(context)!.recapAnalyseIa),
                   ),
                   OutlinedButton.icon(
                     onPressed: () => context.push('/attestation-officielle'),
                     icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
-                    label: const Text('Attestation PDF'),
+                    label: Text(AppLocalizations.of(context)!.attestationPdf),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                       textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
@@ -319,14 +342,14 @@ class DriverSearchHistoryScreen extends ConsumerWidget {
     );
   }
 
-  String _aptitudeText(AptitudeStatus status) {
+  String _aptitudeText(BuildContext context, AptitudeStatus status) {
     switch (status) {
       case AptitudeStatus.apte:
-        return 'APTE';
+        return AppLocalizations.of(context)!.apte.toUpperCase();
       case AptitudeStatus.conditionnel:
-        return 'CONDITIONNEL';
+        return AppLocalizations.of(context)!.conditionnel.toUpperCase();
       case AptitudeStatus.inapte:
-        return 'INAPTE';
+        return AppLocalizations.of(context)!.inapte.toUpperCase();
     }
   }
 }

@@ -1,3 +1,4 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,11 +7,7 @@ import '../../../../core/services/guided_tour_provider.dart';
 import '../../../../core/services/voice_alert.dart';
 import '../../../../core/widgets/caredrive_button.dart';
 import '../../../../core/widgets/interactive_app_tutorial_overlay.dart';
-import '../../../../core/widgets/page_tutorial_overlay.dart';
 import '../providers/screening_verdict_provider.dart';
-import '../providers/test_session_provider.dart';
-import '../../domain/entities/driver_candidate.dart';
-
 /// Écran de consentement explicite (Loi n° 2024/017 du 23/12/2024, art. 41).
 class ConsentScreen extends ConsumerStatefulWidget {
   const ConsentScreen({super.key});
@@ -20,28 +17,28 @@ class ConsentScreen extends ConsumerStatefulWidget {
 }
 
 class _ConsentScreenState extends ConsumerState<ConsentScreen> {
+  // Tutorial steps built lazily via _buildConsentSteps(context) for localization.
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      VoiceAlert.speak(
-          'Consentement légal. Veuillez prendre connaissance des règles de protection des données, puis validez pour commencer le dépistage.');
+      VoiceAlert.speak(AppLocalizations.of(context)!.consentementLegalVoiceInstruction, languageCode: Localizations.localeOf(context).languageCode);
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final consent = ref.watch(consentProvider);
-    final tourState = ref.watch(guidedTourProvider);
-    final isTourActive = tourState.isActive && tourState.stage == TourStage.consent;
+    final tourStage = ref.watch(guidedTourProvider);
+    final isTourActive = tourStage == GuidedTourStage.consent;
 
     return Stack(
       children: [
         Scaffold(
           backgroundColor: AppColors.background,
           appBar: AppBar(
-            title: const Text(
-              'Consentement légal',
+            title: Text(AppLocalizations.of(context)!.consentementLegal,
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
             centerTitle: true,
@@ -56,14 +53,11 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Vos données sont protégées',
+                  Text(AppLocalizations.of(context)!.vosDonneesSontProtegees,
                     style: Theme.of(context).textTheme.headlineLarge,
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    'Conformément à la Loi n° 2024/017 du 23 décembre 2024 relative à la '
-                    'protection des données à caractère personnel au Cameroun.',
+                  Text(AppLocalizations.of(context)!.conformementALaLoiN2024017Du,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: AppColors.onSurfaceVariant,
                         ),
@@ -72,40 +66,31 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
                   _buildArticle(
                     context,
                     icon: Icons.shield_outlined,
-                    title: 'Chiffrement de bout en bout',
-                    body:
-                        'Toutes les données nominatives, les enregistrements vocaux transitoires et les '
-                        'scores d\'aptitude sont chiffrés (AES-256). L\'accès est réservé aux médecins '
-                        'agréés et aux autorités ministérielles compétentes.',
+                    title: AppLocalizations.of(context)!.chiffrementDeBoutEnBout,
+                    body: AppLocalizations.of(context)!.chiffrementDeBoutEnBoutBody,
                   ),
                   const SizedBox(height: 12),
                   _buildArticle(
                     context,
                     icon: Icons.visibility_off_outlined,
-                    title: 'Minimisation des données (art. 13-14)',
-                    body:
-                        'Seuls les résultats finaux d\'aptitude visuelle sont archivés. Les flux vidéo '
-                        'bruts du visage ne quittent jamais la mémoire vive de l\'appareil et sont '
-                        'détruits à la fin de la capture.',
+                    title: AppLocalizations.of(context)!.minimisationDesDonnees,
+                    body: AppLocalizations.of(context)!.minimisationDesDonneesBody,
                   ),
                   const SizedBox(height: 12),
                   _buildArticle(
                     context,
                     icon: Icons.block_outlined,
-                    title: 'Droit d\'opposition au profilage (art. 44)',
-                    body:
-                        'Vous pouvez vous opposer à tout profilage algorithmique. Vos réponses font '
-                        'l\'objet d\'une notation transparente, contestable auprès de l\'agent dépisteur.',
+                    title: AppLocalizations.of(context)!.droitDopposition,
+                    body: AppLocalizations.of(context)!.droitDoppositionBody,
                   ),
                   const SizedBox(height: 12),
                   _buildArticle(
                     context,
                     icon: Icons.medical_services_outlined,
-                    title: 'Finalité exclusive',
-                    body:
-                        'Ces données servent exclusivement à l\'établissement du certificat d\'aptitude '
-                        'visuelle à la conduite (Arrêté N° 001/MINT/MINSANTE du 15/01/2024).',
+                    title: AppLocalizations.of(context)!.finaliteExclusive,
+                    body: AppLocalizations.of(context)!.finaliteExclusiveBody,
                   ),
+
                   const SizedBox(height: 28),
 
                   if (consent.consentGiven) ...[
@@ -125,8 +110,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  'Consentement enregistré',
+                                Text(AppLocalizations.of(context)!.consentementEnregistre,
                                   style: Theme.of(context).textTheme.labelLarge,
                                 ),
                                 const SizedBox(height: 2),
@@ -149,7 +133,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
                       child: OutlinedButton.icon(
                         onPressed: () => ref.read(consentProvider.notifier).withdraw(),
                         icon: const Icon(Icons.undo),
-                        label: const Text('Retirer mon consentement'),
+                        label: Text(AppLocalizations.of(context)!.retirerMonConsentement),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.error,
                           side: const BorderSide(color: AppColors.error),
@@ -159,7 +143,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
                     ),
                     const SizedBox(height: 12),
                     CaredriveButton(
-                      label: 'Continuer vers l\'Enregistrement du Conducteur',
+                      label: AppLocalizations.of(context)!.continuerVersEnregistrement,
                       icon: Icons.arrow_forward,
                       onPressed: () {
                         context.go('/enregistrement');
@@ -167,7 +151,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
                     ),
                   ] else ...[
                     CaredriveButton(
-                      label: 'Je consens au traitement de mes données',
+                      label: AppLocalizations.of(context)!.jeConsensAuTraitement,
                       icon: Icons.verified_user,
                       onPressed: () {
                         ref.read(consentProvider.notifier).grant();
@@ -180,7 +164,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
                       child: OutlinedButton.icon(
                         onPressed: () => _closeConsent(context),
                         icon: const Icon(Icons.close),
-                        label: const Text('Je refuse'),
+                        label: Text(AppLocalizations.of(context)!.jeRefuse),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.onSurfaceVariant,
                           side: const BorderSide(color: AppColors.outlineVariant),
@@ -196,40 +180,17 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
         ),
 
         if (isTourActive)
-          PageTutorialOverlay(
-            pageTitle: 'Tutoriel — Consentement',
-            steps: const [
-              TutorialStepInfo(
-                title: 'Consentement & Protection Légal',
-                description:
-                    'Cette étape enregistre votre accord explicite pour l\'évaluation visuelle conforme à la Loi n° 2024/017.',
-                icon: Icons.gavel_rounded,
-                targetAlignment: Alignment(0, -0.65),
-                targetHeightRatio: 0.25,
-              ),
-              TutorialStepInfo(
-                title: 'Confidentialité & Chiffrement AES-256',
-                description:
-                    'Vos flux vidéo restent exclusivement dans la mémoire vive de votre appareil. Seuls les scores finaux sont sécurisés.',
-                icon: Icons.security_rounded,
-                targetAlignment: Alignment(0, -0.1),
-                targetHeightRatio: 0.22,
-              ),
-              TutorialStepInfo(
-                title: 'Validation & Étape Suivante',
-                description:
-                    'En cliquant sur "Je consens", vous accédez à l\'étape d\'enregistrement du candidat.',
-                icon: Icons.verified_user_rounded,
-                targetAlignment: Alignment(0, 0.65),
-                targetHeightRatio: 0.2,
-              ),
-            ],
-            onComplete: () {
+          GuidedTourOverlay(
+            steps: _buildConsentSteps(context),
+            stageLabel: 'CONSENTEMENT',
+            nextPageButtonLabel: AppLocalizations.of(context)!.allerAInscriptionConducteur,
+            onNextPage: () {
               ref.read(consentProvider.notifier).grant();
-              ref.read(guidedTourProvider.notifier).advanceFromConsent(context);
+              ref.read(guidedTourProvider.notifier).goToStage(GuidedTourStage.driverRegistration);
+              context.go('/enregistrement');
             },
-            onSkipAll: () {
-              ref.read(guidedTourProvider.notifier).stopTour();
+            onClose: () {
+              ref.read(guidedTourProvider.notifier).completeTour();
             },
           ),
       ],
@@ -299,5 +260,32 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
     String two(int v) => v.toString().padLeft(2, '0');
     return '${two(local.day)}/${two(local.month)}/${local.year} '
         '${two(local.hour)}:${two(local.minute)}';
+  }
+
+  List<TutorialStepInfo> _buildConsentSteps(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return [
+      TutorialStepInfo(
+        title: l.consentementEtProtectionLegale,
+        description: l.consentementEtProtectionLegaleDesc,
+        icon: Icons.gavel_rounded,
+        targetAlignment: const Alignment(0, -0.65),
+        targetHeightRatio: 0.25,
+      ),
+      TutorialStepInfo(
+        title: l.chiffrementEtConfidentialite,
+        description: l.chiffrementEtConfidentialiteDesc,
+        icon: Icons.shield_rounded,
+        targetAlignment: const Alignment(0, -0.1),
+        targetHeightRatio: 0.22,
+      ),
+      TutorialStepInfo(
+        title: l.validationEtEtapeSuivante,
+        description: l.validationEtEtapeSuivanteDesc,
+        icon: Icons.verified_user_rounded,
+        targetAlignment: const Alignment(0, 0.65),
+        targetHeightRatio: 0.2,
+      ),
+    ];
   }
 }

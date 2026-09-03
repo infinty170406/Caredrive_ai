@@ -1,3 +1,4 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -32,40 +33,38 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _pageController = PageController();
   int _currentPage = 0;
 
-  final _pages = const [
-    OnboardingPageData(
-      badgeText: 'VISION INTELLIGENTE IA',
-      title: 'Évaluation Visuelle\nAssistée par IA',
-      subtitle:
-          'Évaluez avec précision votre acuité visuelle de loin et de près grâce à nos algorithmes d\'IA médicale spécialisée pour les conducteurs.',
-      icon: Icons.remove_red_eye_rounded,
-      gradientColors: [Color(0xFF082548), Color(0xFF1565C0)],
-    ),
-    OnboardingPageData(
-      badgeText: '7 TESTS CERTIFIÉS',
-      title: 'Protocole Médical\nPermis de Conduire',
-      subtitle:
-          'Réalisez les épreuves réglementaires : Acuité, Basse vision, Couleurs, Champ visuel et Éblouissement conforme aux exigences nationales.',
-      icon: Icons.verified_user_rounded,
-      gradientColors: [Color(0xFF1565C0), Color(0xFF2E86DE)],
-    ),
-    OnboardingPageData(
-      badgeText: 'ACCOMPAGNEMENT VOCAL',
-      title: 'Guidage Vocal &\nAnalyse Temps Réel',
-      subtitle:
-          'L\'IA analyse la position de votre visage, la distance et la stabilité de votre regard avec des consignes vocales claires.',
-      icon: Icons.auto_awesome_rounded,
-      gradientColors: [Color(0xFF082548), Color(0xFF2E9E35)],
-    ),
-    OnboardingPageData(
-      badgeText: 'ATTESTATION QR CODE',
-      title: 'Rapport Médical &\nCertificat Officiel',
-      subtitle:
-          'Obtenez instantanément votre certificat d\'aptitude visuelle sécurisé avec QR Code, prêt pour vos démarches de permis.',
-      icon: Icons.workspace_premium_rounded,
-      gradientColors: [Color(0xFF2E9E35), Color(0xFF56C271)],
-    ),
-  ];
+  List<OnboardingPageData> _getPages(BuildContext context) {
+    return [
+      OnboardingPageData(
+        badgeText: AppLocalizations.of(context)!.visionIntelligenteIaBadge,
+        title: AppLocalizations.of(context)!.evaluationVisuelleAssisteeParIa,
+        subtitle: AppLocalizations.of(context)!.evaluationVisuelleSubtitle,
+        icon: Icons.remove_red_eye_rounded,
+        gradientColors: const [Color(0xFF082548), Color(0xFF1565C0)],
+      ),
+      OnboardingPageData(
+        badgeText: AppLocalizations.of(context)!.septTestsCertifiesBadge,
+        title: AppLocalizations.of(context)!.protocoleMedicalPermisDeConduire,
+        subtitle: AppLocalizations.of(context)!.protocoleMedicalSubtitle,
+        icon: Icons.verified_user_rounded,
+        gradientColors: const [Color(0xFF1565C0), Color(0xFF2E86DE)],
+      ),
+      OnboardingPageData(
+        badgeText: AppLocalizations.of(context)!.accompagnementVocalBadge,
+        title: AppLocalizations.of(context)!.guidageVocalEtAnalyseTempsReel,
+        subtitle: AppLocalizations.of(context)!.guidageVocalSubtitle,
+        icon: Icons.auto_awesome_rounded,
+        gradientColors: const [Color(0xFF082548), Color(0xFF2E9E35)],
+      ),
+      OnboardingPageData(
+        badgeText: AppLocalizations.of(context)!.attestationQrCodeBadge,
+        title: AppLocalizations.of(context)!.rapportMedicalEtCertificatOfficiel,
+        subtitle: AppLocalizations.of(context)!.rapportMedicalSubtitle,
+        icon: Icons.workspace_premium_rounded,
+        gradientColors: const [Color(0xFF2E9E35), Color(0xFF56C271)],
+      ),
+    ];
+  }
 
   Future<void> _finishOnboarding() async {
     final storage = ref.read(tutorialStorageProvider);
@@ -75,8 +74,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     }
   }
 
-  void _goNext() {
-    if (_currentPage < _pages.length - 1) {
+  void _goNext(int pagesCount) {
+    if (_currentPage < pagesCount - 1) {
       _pageController.nextPage(
         duration: const Duration(milliseconds: 400),
         curve: Curves.easeInOut,
@@ -94,6 +93,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final pages = _getPages(context);
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -113,9 +114,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         fit: BoxFit.contain,
                       ),
                       const SizedBox(width: 8),
-                      const Text(
-                        'CareDrive IA',
-                        style: TextStyle(
+                      Text(
+                        AppLocalizations.of(context)!.caredriveIa1,
+                        style: const TextStyle(
                           fontFamily: 'Poppins',
                           fontWeight: FontWeight.bold,
                           fontSize: 16,
@@ -126,9 +127,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   ),
                   TextButton(
                     onPressed: _finishOnboarding,
-                    child: const Text(
-                      'Passer',
-                      style: TextStyle(
+                    child: Text(
+                      AppLocalizations.of(context)!.passer,
+                      style: const TextStyle(
                         color: AppColors.textSecondary,
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
@@ -144,86 +145,88 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               child: PageView.builder(
                 controller: _pageController,
                 onPageChanged: (page) => setState(() => _currentPage = page),
-                itemCount: _pages.length,
+                itemCount: pages.length,
                 itemBuilder: (context, index) {
-                  final item = _pages[index];
-                  return Padding(
-                    padding: const EdgeInsets.all(24.0),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        // Hero Icon Art Card
-                        Container(
-                          width: 170,
-                          height: 170,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              colors: item.gradientColors,
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: item.gradientColors.first.withValues(alpha: 0.35),
-                                blurRadius: 28,
-                                offset: const Offset(0, 10),
+                  final item = pages[index];
+                  return SingleChildScrollView(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24.0),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          // Hero Icon Art Card
+                          Container(
+                            width: 170,
+                            height: 170,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: LinearGradient(
+                                colors: item.gradientColors,
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
                               ),
-                            ],
-                          ),
-                          child: Icon(
-                            item.icon,
-                            size: 80,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 36),
-
-                        // Badge
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryNavy.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: AppColors.primaryNavy.withValues(alpha: 0.15)),
-                          ),
-                          child: Text(
-                            item.badgeText,
-                            style: const TextStyle(
-                              color: AppColors.primaryNavy,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 1.0,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: item.gradientColors.first.withValues(alpha: 0.35),
+                                  blurRadius: 28,
+                                  offset: const Offset(0, 10),
+                                ),
+                              ],
+                            ),
+                            child: Icon(
+                              item.icon,
+                              size: 80,
+                              color: Colors.white,
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 16),
+                          const SizedBox(height: 36),
 
-                        // Title
-                        Text(
-                          item.title,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontFamily: 'Poppins',
-                            fontSize: 25,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textMain,
-                            height: 1.25,
+                          // Badge
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryNavy.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: AppColors.primaryNavy.withValues(alpha: 0.15)),
+                            ),
+                            child: Text(
+                              item.badgeText,
+                              style: const TextStyle(
+                                color: AppColors.primaryNavy,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 1.0,
+                              ),
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 14),
+                          const SizedBox(height: 16),
 
-                        // Subtitle
-                        Text(
-                          item.subtitle,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            color: AppColors.textSecondary,
-                            height: 1.5,
+                          // Title
+                          Text(
+                            item.title,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontFamily: 'Poppins',
+                              fontSize: 25,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textMain,
+                              height: 1.25,
+                            ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 14),
+
+                          // Subtitle
+                          Text(
+                            item.subtitle,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: AppColors.textSecondary,
+                              height: 1.5,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   );
                 },
@@ -238,7 +241,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: List.generate(
-                      _pages.length,
+                      pages.length,
                       (index) => AnimatedContainer(
                         duration: const Duration(milliseconds: 300),
                         margin: const EdgeInsets.symmetric(horizontal: 4),
@@ -255,11 +258,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   ),
                   const SizedBox(height: 24),
                   CaredriveButton(
-                    label: _currentPage == _pages.length - 1
-                        ? 'Se Connecter / Démarrer'
-                        : 'Continuer',
+                    label: _currentPage == pages.length - 1
+                        ? AppLocalizations.of(context)!.seConnecterOuDemarrer
+                        : AppLocalizations.of(context)!.continuer,
                     icon: Icons.arrow_forward_rounded,
-                    onPressed: _goNext,
+                    onPressed: () => _goNext(pages.length),
                   ),
                 ],
               ),

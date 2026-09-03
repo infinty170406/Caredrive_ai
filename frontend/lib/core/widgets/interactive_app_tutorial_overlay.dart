@@ -1,6 +1,6 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
-import 'glass_card.dart';
 
 class TutorialStepInfo {
   final String title;
@@ -18,60 +18,31 @@ class TutorialStepInfo {
   });
 }
 
-class InteractiveAppTutorialOverlay extends StatefulWidget {
-  final VoidCallback onFinish;
+class GuidedTourOverlay extends StatefulWidget {
+  final List<TutorialStepInfo> steps;
+  final String stageLabel; // e.g. "DASHBOARD", "CONSENTEMENT"
+  final String? nextPageButtonLabel; // e.g. "→ Page Suivante"
+  final VoidCallback? onNextPage;
+  final VoidCallback onClose;
 
-  const InteractiveAppTutorialOverlay({
+  const GuidedTourOverlay({
     super.key,
-    required this.onFinish,
+    required this.steps,
+    required this.stageLabel,
+    this.nextPageButtonLabel,
+    this.onNextPage,
+    required this.onClose,
   });
 
   @override
-  State<InteractiveAppTutorialOverlay> createState() =>
-      _InteractiveAppTutorialOverlayState();
+  State<GuidedTourOverlay> createState() => _GuidedTourOverlayState();
 }
 
-class _InteractiveAppTutorialOverlayState
-    extends State<InteractiveAppTutorialOverlay>
+class _GuidedTourOverlayState extends State<GuidedTourOverlay>
     with SingleTickerProviderStateMixin {
   int _currentStep = 0;
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
-
-  final List<TutorialStepInfo> _steps = const [
-    TutorialStepInfo(
-      title: 'Assistant Médical IA',
-      description:
-          'C\'est votre centre de commande. Appuyez sur "Commencer un Examen Visuel" pour lancer l\'évaluation guidée par l\'intelligence artificielle.',
-      icon: Icons.auto_awesome_rounded,
-      targetAlignment: Alignment(0, -0.65),
-      targetHeightRatio: 0.26,
-    ),
-    TutorialStepInfo(
-      title: 'Statut d\'Aptitude Actuel',
-      description:
-          'Consultez instantanément votre résultat réglementaire : APTE, À ÉVALUER, ou INAPTE. Votre dernier examen validé s\'affiche ici.',
-      icon: Icons.verified_user_rounded,
-      targetAlignment: Alignment(0, -0.1),
-      targetHeightRatio: 0.16,
-    ),
-    TutorialStepInfo(
-      title: 'Mon Historique Médical',
-      description:
-          'Accédez à l\'historique complet de tous vos dépistages passés et à l\'évolution de vos scores d\'acuité au fil du temps.',
-      icon: Icons.history_rounded,
-      targetAlignment: Alignment(-0.5, 0.4),
-      targetHeightRatio: 0.18,
-    ),
-    TutorialStepInfo(
-      title: 'Certificat IA & QR Code',
-      description:
-          'Générez et téléchargez votre attestation médicale officielle avec QR Code pour le permis de conduire ou votre dossier.',
-      icon: Icons.workspace_premium_rounded,
-      targetAlignment: Alignment(0.5, 0.4),
-      targetHeightRatio: 0.18,
-    ),
-  ];
 
   @override
   void initState() {
@@ -92,15 +63,19 @@ class _InteractiveAppTutorialOverlayState
     super.dispose();
   }
 
-  void _nextStep() {
-    if (_currentStep < _steps.length - 1) {
+  void _handleNextStep() {
+    if (_currentStep < widget.steps.length - 1) {
       setState(() => _currentStep++);
     } else {
-      widget.onFinish();
+      if (widget.onNextPage != null) {
+        widget.onNextPage!();
+      } else {
+        widget.onClose();
+      }
     }
   }
 
-  void _previousStep() {
+  void _handlePreviousStep() {
     if (_currentStep > 0) {
       setState(() => _currentStep--);
     }
@@ -108,37 +83,44 @@ class _InteractiveAppTutorialOverlayState
 
   @override
   Widget build(BuildContext context) {
-    final step = _steps[_currentStep];
+    if (widget.steps.isEmpty) return const SizedBox.shrink();
+
+    final step = widget.steps[_currentStep];
     final media = MediaQuery.of(context).size;
+    final mediaPadding = MediaQuery.of(context).padding;
+    final isLastStep = _currentStep == widget.steps.length - 1;
+
+    final targetTop = media.height * (0.5 + step.targetAlignment.y * 0.4) - (media.height * step.targetHeightRatio * 0.5);
+    final placeCardAtTop = step.targetAlignment.y > 0.1 || targetTop > (media.height * 0.45);
 
     return Stack(
       children: [
-        // Semi-transparent overlay backdrop
+        // Dark backdrop
         GestureDetector(
           onTap: () {},
           child: Container(
             width: double.infinity,
             height: double.infinity,
-            color: Colors.black.withValues(alpha: 0.72),
+            color: Colors.black.withValues(alpha: 0.65),
           ),
         ),
 
-        // Glowing Animated Target Highlight Area
+        // Green Glowing Highlight Box over targeted element
         Positioned(
           left: 16,
           right: 16,
-          top: media.height * (0.5 + step.targetAlignment.y * 0.4) - (media.height * step.targetHeightRatio * 0.5),
+          top: targetTop,
           child: ScaleTransition(
             scale: _pulseAnimation,
             child: Container(
               height: media.height * step.targetHeightRatio,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.mainGreen, width: 2.5),
+                border: Border.all(color: AppColors.mainGreen, width: 3.0),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.mainGreen.withValues(alpha: 0.5),
-                    blurRadius: 20,
+                    color: AppColors.mainGreen.withValues(alpha: 0.6),
+                    blurRadius: 22,
                     spreadRadius: 4,
                   ),
                 ],
@@ -147,78 +129,91 @@ class _InteractiveAppTutorialOverlayState
           ),
         ),
 
-        // Floating Interactive Card
-        Positioned(
-          left: 20,
-          right: 20,
-          bottom: _currentStep < 2 ? 30 : null,
-          top: _currentStep >= 2 ? 60 : null,
+        // Modal Card Positioned Dynamically Top or Bottom (Never covers target zone!)
+        AnimatedPositioned(
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeInOut,
+          left: 16,
+          right: 16,
+          top: placeCardAtTop ? mediaPadding.top + 16 : null,
+          bottom: placeCardAtTop ? null : 24,
           child: Material(
             color: Colors.transparent,
-            child: GlassCard(
-              padding: const EdgeInsets.all(20),
+            child: Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(28),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.3),
+                    blurRadius: 24,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Step Indicator Header
+                  // Top Header: Green Pill Badge + Close Button
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         decoration: BoxDecoration(
                           color: AppColors.mainGreen.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
-                          'GUIDE INTERACTIF — ÉTAPE ${_currentStep + 1}/${_steps.length}',
+                          AppLocalizations.of(context)!.guideInteractifEtapeFormat(_currentStep + 1, widget.steps.length),
                           style: const TextStyle(
                             fontSize: 11,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w800,
                             color: AppColors.mainGreen,
                             letterSpacing: 0.8,
                           ),
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 20, color: AppColors.textSecondary),
-                        onPressed: widget.onFinish,
+                        icon: const Icon(Icons.close_rounded, size: 22, color: AppColors.textSecondary),
+                        onPressed: widget.onClose,
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
 
-                  // Step Icon & Title
+                  // Title & Icon Row
                   Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: AppColors.primaryNavy.withValues(alpha: 0.1),
+                          color: AppColors.primaryNavy.withValues(alpha: 0.08),
                           shape: BoxShape.circle,
                         ),
-                        child: Icon(step.icon, color: AppColors.primaryNavy, size: 24),
+                        child: Icon(step.icon, color: AppColors.primaryNavy, size: 26),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 14),
                       Expanded(
                         child: Text(
                           step.title,
                           style: const TextStyle(
                             fontFamily: 'Poppins',
-                            fontSize: 17,
+                            fontSize: 18,
                             fontWeight: FontWeight.bold,
-                            color: AppColors.textMain,
+                            color: AppColors.primaryNavy,
                           ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
 
-                  // Description
+                  // Step Description
                   Text(
                     step.description,
                     style: const TextStyle(
@@ -227,40 +222,41 @@ class _InteractiveAppTutorialOverlayState
                       height: 1.45,
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 20),
 
-                  // Navigation Controls
+                  // Action Button
                   Row(
                     children: [
                       if (_currentStep > 0) ...[
                         OutlinedButton(
-                          onPressed: _previousStep,
+                          onPressed: _handlePreviousStep,
                           style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                             side: const BorderSide(color: AppColors.outline),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           ),
-                          child: const Text('Précédent', style: TextStyle(fontSize: 13)),
+                          child: const Icon(Icons.arrow_back_rounded, size: 18, color: AppColors.primaryNavy),
                         ),
                         const SizedBox(width: 10),
                       ],
                       Expanded(
                         child: ElevatedButton.icon(
-                          onPressed: _nextStep,
+                          onPressed: _handleNextStep,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.primaryNavy,
                             foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                            elevation: 0,
                           ),
                           icon: Icon(
-                            _currentStep == _steps.length - 1
-                                ? Icons.check_circle_rounded
-                                : Icons.arrow_forward_rounded,
+                            isLastStep ? Icons.arrow_forward_rounded : Icons.arrow_forward_rounded,
                             size: 18,
                           ),
                           label: Text(
-                            _currentStep == _steps.length - 1 ? 'Terminer le Guide' : 'Étape Suivante',
+                            isLastStep
+                                ? (widget.nextPageButtonLabel ?? '→ Page Suivante')
+                                : AppLocalizations.of(context)!.etapeSuivanteButton,
                             style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                           ),
                         ),

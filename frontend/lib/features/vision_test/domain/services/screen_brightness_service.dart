@@ -11,7 +11,7 @@ abstract class ScreenBrightnessService {
   /// Définit la luminosité de l'écran entre 0.0 et 1.0.
   Future<void> setBrightness(double level);
 
-  /// Régle la luminosité au niveau maximal pour les flashs d'éblouissement.
+  /// Régle la luminosité au niveau maximal (1.0) pour les flashs d'éblouissement.
   Future<void> setMaxBrightness();
 
   /// Restaure la luminosité d'origine de l'appareil.
@@ -21,19 +21,21 @@ abstract class ScreenBrightnessService {
   Future<double> get currentBrightness;
 }
 
-/// Implémentation réelle avec ScreenBrightness d'Android / iOS et gestion d'erreurs.
+/// Implémentation réelle avec le plugin ScreenBrightness pour Android / iOS avec fallback sécurisé.
 class DefaultScreenBrightnessService implements ScreenBrightnessService {
   double _savedBrightness = 0.8;
   bool _initialized = false;
+  bool _isModified = false;
 
   @override
   Future<void> initialize() async {
-    if (_initialized) return;
+    if (_initialized && !_isModified) return;
     try {
-      _savedBrightness = await ScreenBrightness().current;
+      final current = await ScreenBrightness().current;
+      _savedBrightness = current.clamp(0.1, 1.0);
       _initialized = true;
     } catch (e) {
-      debugPrint('ScreenBrightness initialization error: $e');
+      debugPrint('ScreenBrightness initialize error: $e');
       _savedBrightness = 0.8;
     }
   }
@@ -41,8 +43,10 @@ class DefaultScreenBrightnessService implements ScreenBrightnessService {
   @override
   Future<void> setBrightness(double level) async {
     try {
+      if (!_initialized) await initialize();
       final clamped = level.clamp(0.0, 1.0);
       await ScreenBrightness().setScreenBrightness(clamped);
+      _isModified = true;
     } catch (e) {
       debugPrint('ScreenBrightness setBrightness error: $e');
     }
@@ -50,9 +54,10 @@ class DefaultScreenBrightnessService implements ScreenBrightnessService {
 
   @override
   Future<void> setMaxBrightness() async {
-    await initialize();
     try {
+      await initialize();
       await ScreenBrightness().setScreenBrightness(1.0);
+      _isModified = true;
     } catch (e) {
       debugPrint('ScreenBrightness setMaxBrightness error: $e');
     }
@@ -60,14 +65,17 @@ class DefaultScreenBrightnessService implements ScreenBrightnessService {
 
   @override
   Future<void> resetBrightness() async {
+    if (!_isModified && !_initialized) return;
     try {
       await ScreenBrightness().resetScreenBrightness();
+      _isModified = false;
     } catch (e) {
       debugPrint('ScreenBrightness resetBrightness error: $e');
       try {
         await ScreenBrightness().setScreenBrightness(_savedBrightness);
-      } catch (e) {
-        debugPrint('ScreenBrightness reset fallback error: $e');
+        _isModified = false;
+      } catch (fallbackErr) {
+        debugPrint('ScreenBrightness reset fallback error: $fallbackErr');
       }
     }
   }

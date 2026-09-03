@@ -68,7 +68,7 @@ void main() {
         GazeCalibrationSample(features: [2], targetScreen: Offset(2, 0)),
       ]);
       final detector = GazeCheatDetector(model: model);
-      final bounds = Rect.fromLTWH(0, 0, 50, 50);
+      const bounds = Rect.fromLTWH(0, 0, 50, 50);
 
       // Regard stable dans la boîte → pas d'alerte.
       final t0 = DateTime(2024, 1, 1, 10);
@@ -114,7 +114,7 @@ void main() {
         GazeCalibrationSample(features: [2], targetScreen: Offset(2, 0)),
       ]);
       final detector = GazeCheatDetector(model: model);
-      final bounds = Rect.fromLTWH(0, 0, 50, 50);
+      const bounds = Rect.fromLTWH(0, 0, 50, 50);
       final t0 = DateTime(2024, 1, 1, 10);
 
       detector.processFrame(

@@ -1,8 +1,9 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/services/tutorial_storage_service.dart';
+import '../../../profile/presentation/providers/profile_provider.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -53,8 +54,15 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   Future<void> _navigateNext() async {
     await Future.delayed(const Duration(milliseconds: 2400));
+    if (!mounted) return;
+
+    final profile = ref.read(userProfileProvider);
     if (mounted) {
-      context.go('/onboarding');
+      if (profile != null) {
+        context.go('/dashboard');
+      } else {
+        context.go('/onboarding');
+      }
     }
   }
 
@@ -156,8 +164,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                         const SizedBox(height: 28),
 
                         // Title
-                        const Text(
-                          'CAREDRIVE IA',
+                        Text(AppLocalizations.of(context)!.caredriveIa,
                           style: TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: 28,
@@ -183,8 +190,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
                           ),
-                          child: const Text(
-                            'ÉVALUATION VISUELLE & MÉDICALE DU PERMIS',
+                          child: Text(AppLocalizations.of(context)!.evaluationVisuelleMedicaleDuPermis,
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -210,8 +216,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                                 ),
                               ),
                               const SizedBox(height: 12),
-                              const Text(
-                                'Chargement du module IA...',
+                              Text(AppLocalizations.of(context)!.chargementDuModuleIa,
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: Colors.white70,

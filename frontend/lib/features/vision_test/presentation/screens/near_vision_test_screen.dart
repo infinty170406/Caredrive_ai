@@ -1,3 +1,4 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,7 +6,6 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/voice_alert.dart';
 import '../../domain/entities/test_entities.dart';
 import '../providers/test_session_provider.dart';
-
 /// Test de vision de près (VB/VP) — norme P2 (ADD ODG), optotypes Parinaud 2.
 ///
 /// L'affichage d'un texte de lecture de taille Parinaud 2 est validé par une
@@ -19,15 +19,6 @@ class NearVisionTestScreen extends ConsumerStatefulWidget {
 }
 
 class _NearVisionTestScreenState extends ConsumerState<NearVisionTestScreen> {
-  /// Textes Parinaud 2 distincts pour chaque œil.
-  static const _parinaud2TextOD =
-      'Les conducteurs doivent avoir une vision de près suffisante pour '
-      'lire les instruments de bord et les panneaux.';
-
-  static const _parinaud2TextOG =
-      'La sécurité routière exige une observation rapide des voyants et '
-      'une lecture claire des cartes de navigation.';
-
   bool _textVisible = true;
 
   @override
@@ -36,22 +27,23 @@ class _NearVisionTestScreenState extends ConsumerState<NearVisionTestScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final session = ref.read(testSessionProvider);
       final otherEye = session.currentEye == EyeSide.od ? 'gauche' : 'droit';
-      VoiceAlert.speak('Test de vision de près. Cachez votre œil $otherEye et lisez le texte affiché à 30 centimètres.');
+      VoiceAlert.speak(AppLocalizations.of(context)!.testVisionDePresCachezOeil(otherEye), languageCode: Localizations.localeOf(context).languageCode);
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final session = ref.watch(testSessionProvider);
     final eye = session.currentEye;
-    final eyeLabel = eye == EyeSide.od ? 'Œil Droit (OD)' : 'Œil Gauche (OG)';
-    final currentText = eye == EyeSide.od ? _parinaud2TextOD : _parinaud2TextOG;
+    final eyeLabel = eye == EyeSide.od ? '${l10n.oeilDroitLabel} (OD)' : '${l10n.oeilGaucheLabel} (OG)';
+    final currentText = eye == EyeSide.od ? l10n.conducteursVisionPres : l10n.securiteRoutiereVoyants;
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Vision de près (P2)',
-            style: TextStyle(fontWeight: FontWeight.bold)),
+        title: Text(l10n.visionDePresP2,
+            style: const TextStyle(fontWeight: FontWeight.bold)),
         centerTitle: true,
         leading: IconButton(
           icon: const Icon(Icons.close),
@@ -75,8 +67,7 @@ class _NearVisionTestScreenState extends ConsumerState<NearVisionTestScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Test sur $eyeLabel — cachez l\'autre œil. '
-                      'Lisez le texte à ~30 cm.',
+                      '${l10n.testSurOeilCachez(eyeLabel)} ${l10n.lisezLeTexte30cm}',
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             color: AppColors.onSurfaceVariant,
                             fontSize: 13,
@@ -87,8 +78,7 @@ class _NearVisionTestScreenState extends ConsumerState<NearVisionTestScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            Text(
-              'Norme P2 (ADD ODG)',
+            Text(AppLocalizations.of(context)!.normeP2AddOdg,
               style: Theme.of(context).textTheme.labelLarge?.copyWith(
                     color: AppColors.primary,
                     fontWeight: FontWeight.w600,
@@ -122,8 +112,7 @@ class _NearVisionTestScreenState extends ConsumerState<NearVisionTestScreen> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      Text(
-                        'Taille Parinaud 2',
+                      Text(AppLocalizations.of(context)!.tailleParinaud2,
                         style: Theme.of(context).textTheme.labelSmall?.copyWith(
                               color: AppColors.onSurfaceVariant.withValues(alpha: 0.6),
                             ),
@@ -142,7 +131,7 @@ class _NearVisionTestScreenState extends ConsumerState<NearVisionTestScreen> {
                     child: ElevatedButton.icon(
                       onPressed: () => _answer(true),
                       icon: const Icon(Icons.visibility),
-                      label: const Text('Je lis le texte'),
+                      label: Text(AppLocalizations.of(context)!.jeLisLeTexte),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.secondary,
                         foregroundColor: AppColors.onSecondary,
@@ -155,7 +144,7 @@ class _NearVisionTestScreenState extends ConsumerState<NearVisionTestScreen> {
                     child: OutlinedButton.icon(
                       onPressed: () => _answer(false),
                       icon: const Icon(Icons.visibility_off),
-                      label: const Text('Illisible'),
+                      label: Text(AppLocalizations.of(context)!.illisible),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.error,
                         side: const BorderSide(color: AppColors.error),

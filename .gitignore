@@ -1,0 +1,23 @@
+# Flutter & Dart
+**/build/
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.pub/
+**/.pub-cache/
+
+# Android & iOS build files
+**/android/.gradle/
+**/android/app/build/
+**/ios/Pods/
+**/ios/.symlinks/
+
+# Binary files & temp docs
+*.zip
+*.pdf
+*.docx
+*.txt
+"Document 1 non enregistré"
+"nouveau dossier"
+.DS_Store
+*.log

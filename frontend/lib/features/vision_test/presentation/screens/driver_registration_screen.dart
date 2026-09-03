@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,15 +6,16 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/guided_tour_provider.dart';
 import '../../../../core/widgets/caredrive_button.dart';
 import '../../../../core/widgets/interactive_app_tutorial_overlay.dart';
-import '../../../../core/widgets/page_tutorial_overlay.dart';
 import '../../../../features/profile/domain/entities/user_profile.dart';
 import '../../../../features/profile/presentation/providers/profile_provider.dart';
 import '../../domain/entities/driver_candidate.dart';
 import '../providers/test_session_provider.dart';
+import '../widgets/test_selection_dialog.dart';
 
-/// Écran d'identification et d'enregistrement du conducteur (cf. parcours
-/// utilisateur §1.4) : Noms, Prénoms, Âge, Téléphone, Sexe, N° de permis,
-/// Région, CNI et classe de permis visée.
+import '../../../../core/services/firestore_service.dart';
+/// Écran d'identification et d'enregistrement du conducteur :
+/// Nom complet, Date de naissance, Sexe, Numéro de téléphone,
+/// Pièce d'identité (Boutons Radio Permis / CNI), Localisation actuelle, Classe de permis visée.
 class DriverRegistrationScreen extends ConsumerStatefulWidget {
   const DriverRegistrationScreen({super.key});
 
@@ -26,26 +27,27 @@ class DriverRegistrationScreen extends ConsumerStatefulWidget {
 class _DriverRegistrationScreenState
     extends ConsumerState<DriverRegistrationScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _nationalIdController = TextEditingController();
   final _fullNameController = TextEditingController();
   final _birthDateController = TextEditingController();
   final _phoneController = TextEditingController();
-  final _licenseNumberController = TextEditingController();
+  final _idNumberController = TextEditingController();
+  final _locationController = TextEditingController();
 
   String _gender = 'M';
+  String _idType = 'permis'; // 'permis' ou 'cni'
   LicenseClass _licenseClass = LicenseClass.b;
   bool _hasSpectaclesCorrection = false;
   bool _isMonophtalmie = false;
-  String? _region;
 
-  static const _regions = [
-    'Adamaoua', 'Centre', 'Est', 'Extrême-Nord', 'Littoral', 'Nord',
-    'Nord-Ouest', 'Ouest', 'Sud', 'Sud-Ouest',
-  ];
+  // Tutorial steps built lazily via _buildRegistrationSteps(context) for localization.
 
   @override
   void initState() {
     super.initState();
+    _loadSavedDriverCandidate();
+  }
+
+  Future<void> _loadSavedDriverCandidate() async {
     final profile = ref.read(userProfileProvider);
     if (profile != null) {
       _fullNameController.text = profile.name;
@@ -53,20 +55,51 @@ class _DriverRegistrationScreenState
       if (profile.phone != null && profile.phone!.isNotEmpty) {
         _phoneController.text = profile.phone!;
       }
-      if (profile.age > 0) {
+      if (profile.birthDate != null) {
+        _birthDateController.text =
+            '${profile.birthDate!.day.toString().padLeft(2, '0')}/'
+            '${profile.birthDate!.month.toString().padLeft(2, '0')}/${profile.birthDate!.year}';
+      } else if (profile.age > 0) {
         final birthYear = DateTime.now().year - profile.age;
         _birthDateController.text = '01/01/$birthYear';
       }
+    }
+
+    final uid = FirestoreService().currentUid;
+    final savedCandidate = await FirestoreService().getDriverCandidate(uid);
+    if (savedCandidate != null && mounted) {
+      setState(() {
+        if (savedCandidate.lastName.isNotEmpty) {
+          _fullNameController.text = savedCandidate.lastName;
+        }
+        _birthDateController.text =
+            '${savedCandidate.birthDate.day.toString().padLeft(2, '0')}/'
+            '${savedCandidate.birthDate.month.toString().padLeft(2, '0')}/${savedCandidate.birthDate.year}';
+        _gender = savedCandidate.gender;
+        if (savedCandidate.phoneNumber.isNotEmpty) {
+          _phoneController.text = savedCandidate.phoneNumber;
+        }
+        _idType = savedCandidate.drivingLicenseNumber.isNotEmpty ? 'permis' : 'cni';
+        _idNumberController.text = savedCandidate.drivingLicenseNumber.isNotEmpty
+            ? savedCandidate.drivingLicenseNumber
+            : savedCandidate.nationalId;
+        if (savedCandidate.region.isNotEmpty) {
+          _locationController.text = savedCandidate.region;
+        }
+        _licenseClass = savedCandidate.licenseClassTargeted;
+        _hasSpectaclesCorrection = savedCandidate.hasSpectaclesCorrection;
+        _isMonophtalmie = savedCandidate.isMonophtalmie;
+      });
     }
   }
 
   @override
   void dispose() {
-    _nationalIdController.dispose();
     _fullNameController.dispose();
     _birthDateController.dispose();
     _phoneController.dispose();
-    _licenseNumberController.dispose();
+    _idNumberController.dispose();
+    _locationController.dispose();
     super.dispose();
   }
 
@@ -118,8 +151,8 @@ class _DriverRegistrationScreenState
   void _saveAndStart() {
     if (!(_formKey.currentState?.validate() ?? false)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Veuillez remplir tous les champs obligatoires (*)'),
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.veuillezRemplirTousLesChampsObligatoires),
           backgroundColor: AppColors.error,
         ),
       );
@@ -128,32 +161,46 @@ class _DriverRegistrationScreenState
     final birthDate = _parseBirthDate(_birthDateController.text);
     if (birthDate == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Format de date invalide. Utilisez le format JJ/MM/AAAA'),
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.formatDeDateInvalideUtilisezLeFormatJj),
           backgroundColor: AppColors.error,
         ),
       );
       return;
     }
 
+    final idNumber = _idNumberController.text.trim();
+
     final candidate = DriverCandidate(
       id: _uuid(),
-      nationalId: _nationalIdController.text.trim(),
+      nationalId: _idType == 'cni' ? idNumber : '',
+      drivingLicenseNumber: _idType == 'permis' ? idNumber : '',
       firstName: '',
       lastName: _fullNameController.text.trim(),
       birthDate: birthDate,
       gender: _gender,
       phoneNumber: _phoneController.text.trim(),
-      region: _region ?? '',
-      drivingLicenseNumber: _licenseNumberController.text.trim(),
+      region: _locationController.text.trim(),
       licenseClassTargeted: _licenseClass,
       hasSpectaclesCorrection: _hasSpectaclesCorrection,
       isMonophtalmie: _isMonophtalmie,
     );
 
+    final uid = FirestoreService().currentUid;
+    FirestoreService().saveOrUpdateDriverCandidate(uid: uid, candidate: candidate);
+
     ref.read(candidateProvider.notifier).register(candidate);
-    ref.read(testSessionProvider.notifier).startSession(_licenseClass);
-    context.go('/test-acuite');
+
+    TestSelectionDialog.show(
+      context,
+      onSelectNormalTest: () {
+        ref.read(testSessionProvider.notifier).startSession(_licenseClass);
+        context.go('/test-acuite');
+      },
+      onSelectFatigueTest: () {
+        context.go('/test-fatigue');
+      },
+    );
   }
 
   String _uuid() {
@@ -166,15 +213,15 @@ class _DriverRegistrationScreenState
 
   @override
   Widget build(BuildContext context) {
-    final tourState = ref.watch(guidedTourProvider);
-    final isTourActive = tourState.isActive && tourState.stage == TourStage.registration;
+    final tourStage = ref.watch(guidedTourProvider);
+    final isTourActive = tourStage == GuidedTourStage.driverRegistration;
 
     return Stack(
       children: [
         Scaffold(
           backgroundColor: AppColors.background,
           appBar: AppBar(
-            title: const Text('Enregistrement du conducteur',
+            title: Text(AppLocalizations.of(context)!.enregistrementDuConducteur,
                 style: TextStyle(fontWeight: FontWeight.bold)),
             centerTitle: true,
             leading: IconButton(
@@ -188,68 +235,98 @@ class _DriverRegistrationScreenState
               child: ListView(
                 padding: const EdgeInsets.all(20),
                 children: [
-                  Text(
-                    'Identification',
+                  Text(AppLocalizations.of(context)!.identification,
                     style: Theme.of(context).textTheme.headlineLarge,
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Ces informations servent à établir le certificat d\'aptitude '
-                    'visuelle conforme à l\'Arrêté N° 001/MINT/MINSANTE.',
+                    AppLocalizations.of(context)!.identiteEtPermisDesc,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: AppColors.onSurfaceVariant,
                         ),
                   ),
                   const SizedBox(height: 24),
-                  _field(
-                    controller: _nationalIdController,
-                    label: 'Numéro de la CNI *',
-                    hint: 'Ex : 104567890',
-                    validator: (v) =>
-                        (v == null || v.trim().isEmpty) ? 'CNI requise' : null,
-                  ),
-                  const SizedBox(height: 16),
+
+                  // 1. Nom complet
                   _field(
                     controller: _fullNameController,
-                    label: 'Nom complet *',
-                    hint: 'Noms et prénoms',
+                    label: AppLocalizations.of(context)!.nomCompletLabel,
+                    hint: AppLocalizations.of(context)!.nomCompletHint,
                     validator: (v) =>
-                        (v == null || v.trim().isEmpty) ? 'Nom complet requis' : null,
+                        (v == null || v.trim().isEmpty)
+                            ? AppLocalizations.of(context)!.nomCompletRequis
+                            : null,
                   ),
                   const SizedBox(height: 16),
+
+                  // 2. Date de naissance
                   _birthDateField(context),
                   const SizedBox(height: 16),
+
+                  // 3. Sexe
                   _genderSelector(context),
                   const SizedBox(height: 16),
+
+                  // 4. Numéro de téléphone
                   _field(
                     controller: _phoneController,
-                    label: 'Numéro de téléphone',
+                    label: AppLocalizations.of(context)!.numeroDeTelephoneLabel,
                     hint: '+237 6XX XX XX XX',
                     keyboardType: TextInputType.phone,
+                    validator: (v) =>
+                        (v == null || v.trim().isEmpty)
+                            ? AppLocalizations.of(context)!.numeroDeTelephoneRequis
+                            : null,
                   ),
                   const SizedBox(height: 16),
+
+                  // 5. Pièce d'identité (Permis / CNI avec Boutons Radio)
+                  _idTypeRadioSelector(context),
+                  const SizedBox(height: 12),
                   _field(
-                    controller: _licenseNumberController,
-                    label: 'N° de permis de conduire',
-                    hint: 'Ex : CB-2024-XXXX',
+                    controller: _idNumberController,
+                    label: _idType == 'permis'
+                        ? AppLocalizations.of(context)!.nDePermisLabel
+                        : AppLocalizations.of(context)!.nDeCniLabel,
+                    hint: _idType == 'permis'
+                        ? AppLocalizations.of(context)!.nDePermisHint
+                        : AppLocalizations.of(context)!.nDeCniHint,
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? (_idType == 'permis'
+                            ? AppLocalizations.of(context)!.nDePermisRequis
+                            : AppLocalizations.of(context)!.nDeCniRequis)
+                        : null,
                   ),
                   const SizedBox(height: 16),
-                  _regionSelector(context),
+
+                  // 6. Localisation actuelle (remplace la région)
+                  _field(
+                    controller: _locationController,
+                    label: AppLocalizations.of(context)!.localisationActuelleLabel,
+                    hint: AppLocalizations.of(context)!.localisationActuelleHint,
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? AppLocalizations.of(context)!.localisationActuelleRequise
+                        : null,
+                  ),
                   const SizedBox(height: 16),
+
+                  // 7. Classe de permis visée
                   _licenseClassSelector(context),
                   const SizedBox(height: 16),
+
+                  // 8. Switches correcteurs & monophtalmie
                   _correctionSwitch(context),
                   const SizedBox(height: 8),
                   _monophtalmieSwitch(context),
                   const SizedBox(height: 24),
+
                   CaredriveButton(
-                    label: 'Démarrer le dépistage',
+                    label: AppLocalizations.of(context)!.demarrerLeDepistage,
                     icon: Icons.visibility,
                     onPressed: _saveAndStart,
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    '* Champs obligatoires. Données chiffrées de bout en bout (AES-256).',
+                  Text(AppLocalizations.of(context)!.champsObligatoiresDonneesChiffreesDeBoutEnBout,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                           color: AppColors.onSurfaceVariant.withValues(alpha: 0.7),
                         ),
@@ -262,40 +339,16 @@ class _DriverRegistrationScreenState
         ),
 
         if (isTourActive)
-          PageTutorialOverlay(
-            pageTitle: 'Tutoriel — Inscription',
-            steps: const [
-              TutorialStepInfo(
-                title: 'Identité & CNI Conducteur',
-                description:
-                    'Indiquez le N° CNI et le Nom complet du conducteur pour rattacher le rapport médical.',
-                icon: Icons.badge_rounded,
-                targetAlignment: Alignment(0, -0.45),
-                targetHeightRatio: 0.28,
-              ),
-              TutorialStepInfo(
-                title: 'Catégorie de Permis Visée',
-                description:
-                    'Sélectionnez la catégorie de permis (Permis B Léger ou Permis Lourd A/C/D) pour ajuster les normes visuelles.',
-                icon: Icons.drive_eta_rounded,
-                targetAlignment: Alignment(0, 0.1),
-                targetHeightRatio: 0.22,
-              ),
-              TutorialStepInfo(
-                title: 'Correcteurs & Monophtalmie',
-                description:
-                    'Indiquez le port de verres correcteurs ou si le test concerne un œil unique.',
-                icon: Icons.visibility_rounded,
-                targetAlignment: Alignment(0, 0.55),
-                targetHeightRatio: 0.22,
-              ),
-            ],
-            onComplete: () {
-              ref.read(testSessionProvider.notifier).startSession(_licenseClass);
-              ref.read(guidedTourProvider.notifier).advanceFromRegistration(context);
+          GuidedTourOverlay(
+            steps: _buildRegistrationSteps(context),
+            stageLabel: 'INSCRIPTION',
+            nextPageButtonLabel: AppLocalizations.of(context)!.allerALHistorique,
+            onNextPage: () {
+              ref.read(guidedTourProvider.notifier).goToStage(GuidedTourStage.history);
+              context.go('/historique-conducteurs');
             },
-            onSkipAll: () {
-              ref.read(guidedTourProvider.notifier).stopTour();
+            onClose: () {
+              ref.read(guidedTourProvider.notifier).completeTour();
             },
           ),
       ],
@@ -323,11 +376,13 @@ class _DriverRegistrationScreenState
       readOnly: true,
       onTap: _pickBirthDate,
       validator: (v) =>
-          (v == null || v.isEmpty) ? 'Date de naissance requise' : null,
-      decoration: const InputDecoration(
-        labelText: 'Date de naissance *',
-        hintText: 'JJ/MM/AAAA',
-        suffixIcon: Icon(Icons.calendar_today, size: 18),
+          (v == null || v.isEmpty)
+              ? AppLocalizations.of(context)!.dateDeNaissanceRequise
+              : null,
+      decoration: InputDecoration(
+        labelText: AppLocalizations.of(context)!.dateDeNaissanceLabel,
+        hintText: AppLocalizations.of(context)!.dateDeNaissanceHint,
+        suffixIcon: const Icon(Icons.calendar_today, size: 18),
       ),
     );
   }
@@ -336,7 +391,7 @@ class _DriverRegistrationScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Sexe',
+        Text(AppLocalizations.of(context)!.sexe,
             style: Theme.of(context).textTheme.labelLarge?.copyWith(
                   color: AppColors.onSurfaceVariant,
                 )),
@@ -344,11 +399,11 @@ class _DriverRegistrationScreenState
         Row(
           children: [
             Expanded(
-              child: _genderChip(context, 'M', 'Masculin'),
+              child: _genderChip(context, 'M', AppLocalizations.of(context)!.homme),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: _genderChip(context, 'F', 'Féminin'),
+              child: _genderChip(context, 'F', AppLocalizations.of(context)!.femme),
             ),
           ],
         ),
@@ -384,19 +439,92 @@ class _DriverRegistrationScreenState
     );
   }
 
-  Widget _regionSelector(BuildContext context) {
-    return DropdownButtonFormField<String>(
-      initialValue: _region,
-      isExpanded: true,
-      decoration: const InputDecoration(
-        labelText: 'Région *',
-        hintText: 'Sélectionnez votre région',
+  Widget _idTypeRadioSelector(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          AppLocalizations.of(context)!.typePieceIdentite,
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: _idTypeRadioOption(context, 'permis',
+                  AppLocalizations.of(context)!.nDePermisLabel.replaceAll(' *', ''),
+                  Icons.badge_outlined),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _idTypeRadioOption(context, 'cni',
+                  AppLocalizations.of(context)!.nDeCniLabel.replaceAll(' *', ''),
+                  Icons.credit_card_rounded),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _idTypeRadioOption(BuildContext context, String value, String label, IconData icon) {
+    final selected = _idType == value;
+    return InkWell(
+      onTap: () => setState(() => _idType = value),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primary.withValues(alpha: 0.12) : AppColors.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? AppColors.primary : AppColors.outlineVariant,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: selected ? AppColors.primary : AppColors.onSurfaceVariant,
+                  width: 2,
+                ),
+              ),
+              child: selected
+                  ? Center(
+                      child: Container(
+                        width: 10,
+                        height: 10,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    )
+                  : null,
+            ),
+            const SizedBox(width: 8),
+            Icon(icon, size: 18, color: selected ? AppColors.primary : AppColors.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: selected ? AppColors.primary : AppColors.onSurface,
+                  fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
-      items: _regions
-          .map((r) => DropdownMenuItem(value: r, child: Text(r)))
-          .toList(),
-      onChanged: (v) => setState(() => _region = v),
-      validator: (v) => (v == null || v.isEmpty) ? 'Région requise' : null,
     );
   }
 
@@ -404,14 +532,14 @@ class _DriverRegistrationScreenState
     return DropdownButtonFormField<LicenseClass>(
       initialValue: _licenseClass,
       isExpanded: true,
-      decoration: const InputDecoration(
-        labelText: 'Classe de permis visée *',
+      decoration: InputDecoration(
+        labelText: AppLocalizations.of(context)!.classeDePermisLabel,
       ),
       items: LicenseClass.values.map((lc) {
         return DropdownMenuItem(
           value: lc,
-          child: Text('${lc.code} — ${lc.label}'
-              ' (${lc.isHeavy ? 'Lourd' : 'Léger'})'),
+          child: Text(
+            '${lc.code} — ${lc.label} (${lc.isHeavy ? AppLocalizations.of(context)!.lourd : AppLocalizations.of(context)!.leger})'),
         );
       }).toList(),
       onChanged: (v) => setState(() => _licenseClass = v ?? LicenseClass.b),
@@ -422,9 +550,8 @@ class _DriverRegistrationScreenState
     return SwitchListTile(
       value: _hasSpectaclesCorrection,
       onChanged: (v) => setState(() => _hasSpectaclesCorrection = v),
-      title: const Text('Port de verres correcteurs'),
-      subtitle: const Text(
-          'Cochez si le conducteur porte habituellement des lunettes ou lentilles'),
+      title: Text(AppLocalizations.of(context)!.portDeVerresCorrecteurs),
+      subtitle: Text(AppLocalizations.of(context)!.cochezSiLeConducteurPorteHabituellementDesLunettes),
       contentPadding: EdgeInsets.zero,
       activeTrackColor: AppColors.primary,
     );
@@ -434,12 +561,36 @@ class _DriverRegistrationScreenState
     return SwitchListTile(
       value: _isMonophtalmie,
       onChanged: (v) => setState(() => _isMonophtalmie = v),
-      title: const Text('Œil unique (monophtalmie)'),
-      subtitle: const Text(
-          'À cocher par l\'agent. Le barème impose alors > 6/10 (léger) ou '
-          '≥ 8/10 (lourd) sur l\'œil unique'),
+      title: Text(AppLocalizations.of(context)!.ilUniqueMonophtalmie),
+      subtitle: Text(AppLocalizations.of(context)!.aCouperParLAgent),
       contentPadding: EdgeInsets.zero,
       activeTrackColor: AppColors.primary,
     );
+  }
+  List<TutorialStepInfo> _buildRegistrationSteps(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return [
+      TutorialStepInfo(
+        title: l.identiteEtPermis,
+        description: l.identiteEtPermisDesc,
+        icon: Icons.badge_rounded,
+        targetAlignment: const Alignment(0, -0.45),
+        targetHeightRatio: 0.28,
+      ),
+      TutorialStepInfo(
+        title: l.categorieDePermis,
+        description: l.categorieDePermisDesc,
+        icon: Icons.drive_eta_rounded,
+        targetAlignment: const Alignment(0, 0.1),
+        targetHeightRatio: 0.22,
+      ),
+      TutorialStepInfo(
+        title: l.passageALHistorique,
+        description: l.passageALHistoriqueDesc,
+        icon: Icons.history_rounded,
+        targetAlignment: const Alignment(0, 0.55),
+        targetHeightRatio: 0.22,
+      ),
+    ];
   }
 }

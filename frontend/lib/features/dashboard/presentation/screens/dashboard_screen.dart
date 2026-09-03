@@ -1,19 +1,21 @@
-import 'dart:io';
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/services/tutorial_storage_service.dart';
 import '../../../../core/services/guided_tour_provider.dart';
 import '../../../../core/widgets/ai_companion_card.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../../core/widgets/glass_card.dart';
 import '../../../../core/widgets/modern_bottom_nav.dart';
 import '../../../../core/widgets/interactive_app_tutorial_overlay.dart';
-import '../../../profile/domain/entities/user_profile.dart';
 import '../../../profile/presentation/providers/profile_provider.dart';
 import '../../../vision_test/domain/entities/test_entities.dart';
 import '../../../vision_test/presentation/providers/test_session_provider.dart';
+import '../../../vision_test/presentation/providers/fatigue_provider.dart';
+import '../../../vision_test/presentation/screens/cff_test_screen.dart';
+
+import '../../../vision_test/presentation/widgets/test_selection_dialog.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -23,41 +25,16 @@ class DashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
-  bool _showTutorialOverlay = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _checkFirstTimeDashboardTutorial();
-  }
-
-  Future<void> _checkFirstTimeDashboardTutorial() async {
-    final storage = ref.read(tutorialStorageProvider);
-    final seen = await storage.hasSeenFeatureTutorial('caredrive_dashboard_tutorial_seen');
-    if (!seen && mounted) {
-      setState(() => _showTutorialOverlay = true);
-    }
-  }
-
-  Future<void> _closeTutorialOverlay({bool advanceToNext = false}) async {
-    final storage = ref.read(tutorialStorageProvider);
-    await storage.setFeatureTutorialSeen('caredrive_dashboard_tutorial_seen');
-    if (mounted) {
-      setState(() => _showTutorialOverlay = false);
-      if (advanceToNext) {
-        ref.read(guidedTourProvider.notifier).advanceFromDashboard(context);
-      }
-    }
-  }
+  // Tutorial steps are built lazily in _buildTutorialSteps(context) to support localization.
 
   @override
   Widget build(BuildContext context) {
     final profile = ref.watch(userProfileProvider);
     final testSession = ref.watch(testSessionProvider);
-    final tourState = ref.watch(guidedTourProvider);
+    final tourStage = ref.watch(guidedTourProvider);
     final hasFinishedTest = testSession.isFinished;
 
-    final isTourShowing = _showTutorialOverlay || (tourState.isActive && tourState.stage == TourStage.dashboard);
+    final isTourActiveOnDashboard = tourStage == GuidedTourStage.dashboard;
 
     final drivingStatus = hasFinishedTest
         ? (testSession.aptitude == AptitudeStatus.apte ? DrivingStatus.apte : DrivingStatus.inapte)
@@ -74,8 +51,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               children: [
                 Image.asset('assets/images/logo.png', height: 32, fit: BoxFit.contain),
                 const SizedBox(width: 10),
-                const Text(
-                  'CareDrive IA',
+                Text(AppLocalizations.of(context)!.caredriveIa1,
                   style: TextStyle(
                     fontFamily: 'Poppins',
                     fontWeight: FontWeight.bold,
@@ -88,19 +64,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             actions: [
               IconButton(
                 icon: const Icon(Icons.alt_route_rounded, color: AppColors.primaryNavy),
-                tooltip: 'Démarrer le Tutoriel Multi-Page',
+                tooltip: AppLocalizations.of(context)!.relancerLeGuideInteractif,
                 onPressed: () {
-                  ref.read(guidedTourProvider.notifier).startFullTour(context);
+                  ref.read(guidedTourProvider.notifier).startTour();
                 },
               ),
               IconButton(
                 icon: const Icon(Icons.settings_outlined, color: AppColors.primaryNavy),
-                tooltip: 'Paramètres',
+                tooltip: AppLocalizations.of(context)!.reglages,
                 onPressed: () => context.push('/settings'),
               ),
               IconButton(
                 icon: const Icon(Icons.account_circle_outlined, color: AppColors.primaryNavy),
-                tooltip: 'Mon Profil',
+                tooltip: AppLocalizations.of(context)!.monProfil,
                 onPressed: () => context.push('/profile'),
               ),
             ],
@@ -114,13 +90,22 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 children: [
                   // 1. AI Companion Card (First Priority Card)
                   AiCompanionCard(
-                    userName: profile?.name ?? 'Conducteur',
-                    message:
-                        'Je vais vous accompagner durant toute votre évaluation visuelle assistée par Intelligence Artificielle.',
-                    actionText: hasFinishedTest ? 'Repasser l\'Examen' : 'Commencer un Examen Visuel',
+                    userName: profile?.name ?? AppLocalizations.of(context)!.conducteur,
+                    message: AppLocalizations.of(context)!.aiCompanionMessage,
+                    actionText: hasFinishedTest
+                        ? AppLocalizations.of(context)!.repasserLExamen
+                        : AppLocalizations.of(context)!.commencerUnExamenVisuel,
                     onStartAction: () {
-                      ref.read(testSessionProvider.notifier).resetSession();
-                      context.push('/consentement');
+                      TestSelectionDialog.show(
+                        context,
+                        onSelectNormalTest: () {
+                          ref.read(testSessionProvider.notifier).resetSession();
+                          context.push('/consentement');
+                        },
+                        onSelectFatigueTest: () {
+                          context.push('/test-fatigue');
+                        },
+                      );
                     },
                   ),
                   const SizedBox(height: 24),
@@ -133,10 +118,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Expanded(
+                            Expanded(
                               child: Text(
-                                'Statut d\'Aptitude Actuel',
-                                style: TextStyle(
+                                AppLocalizations.of(context)!.statutDAptitudeActuel,
+                                style: const TextStyle(
                                   fontFamily: 'Poppins',
                                   fontSize: 15,
                                   fontWeight: FontWeight.bold,
@@ -151,8 +136,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         const SizedBox(height: 12),
                         Text(
                           hasFinishedTest
-                              ? 'Dernier examen validé le ${DateTime.now().day}/${DateTime.now().month}/${DateTime.now().year}. Certificat conforme pour permis de conduire.'
-                              : 'Aucun examen complété récemment. Effectuez votre dépistage réglementaire pour générer votre certificat d\'aptitude visuelle.',
+                              ? AppLocalizations.of(context)!.dernierExamenValide(
+                                  '${DateTime.now().day}/${DateTime.now().month}/${DateTime.now().year}')
+                              : AppLocalizations.of(context)!.aucunExamenCompletRecemment,
                           style: const TextStyle(
                             fontSize: 13,
                             color: AppColors.textSecondary,
@@ -162,6 +148,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       ],
                     ),
                   ),
+                  const SizedBox(height: 16),
+
+                  // 2.5 Visual Fatigue Test Banner (5H Post-Test Trigger)
+                  _buildFatigueCard(context),
                   const SizedBox(height: 24),
 
                   // 3. Quick Actions Cards (History & Certificate)
@@ -171,8 +161,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         child: _buildActionCard(
                           context,
                           icon: Icons.history_rounded,
-                          title: 'Mon Historique',
-                          subtitle: 'Consulter mes tests passés',
+                          title: AppLocalizations.of(context)!.monHistorique,
+                          subtitle: AppLocalizations.of(context)!.monHistoriqueSubtitle,
                           color: AppColors.mainBlue,
                           onTap: () => context.push('/historique-conducteurs'),
                         ),
@@ -182,8 +172,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         child: _buildActionCard(
                           context,
                           icon: Icons.workspace_premium_rounded,
-                          title: 'Certificat IA',
-                          subtitle: 'Attestation & QR Code',
+                          title: AppLocalizations.of(context)!.certificatIa,
+                          subtitle: AppLocalizations.of(context)!.attestationQrCodeSubtitle,
                           color: AppColors.mainGreen,
                           onTap: () => context.push('/certificat-medical'),
                         ),
@@ -198,9 +188,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ),
 
         // Interactive Spotlight Guided Tour Overlay for Dashboard
-        if (isTourShowing)
-          InteractiveAppTutorialOverlay(
-            onFinish: () => _closeTutorialOverlay(advanceToNext: true),
+        if (isTourActiveOnDashboard)
+          GuidedTourOverlay(
+            steps: _buildTutorialSteps(context),
+            stageLabel: 'DASHBOARD',
+            nextPageButtonLabel: AppLocalizations.of(context)!.allerALaPageSuivante,
+            onNextPage: () {
+              ref.read(guidedTourProvider.notifier).goToStage(GuidedTourStage.consent);
+              context.go('/consentement');
+            },
+            onClose: () {
+              ref.read(guidedTourProvider.notifier).completeTour();
+            },
           ),
       ],
     );
@@ -249,5 +248,127 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ],
       ),
     );
+  }
+
+  Widget _buildFatigueCard(BuildContext context) {
+    final fatigueState = ref.watch(fatigueProvider);
+
+    if (fatigueState.isFatigueTestDue) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.amber.withOpacity(0.12),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.amber, width: 1.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: const BoxDecoration(
+                    color: Colors.amber,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.warning_amber_rounded, color: Colors.black, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(AppLocalizations.of(context)!.testDeFatigueVisuelleDisponible,
+                    style: TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textMain,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(AppLocalizations.of(context)!.plusDe5HeuresSeSontEcouleesDepuis,
+              style: TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (context) => const CffTestScreen()),
+                  );
+                },
+                icon: const Icon(Icons.play_arrow_rounded, color: Colors.black),
+                label: Text(AppLocalizations.of(context)!.lancerLeTestDeFatigue, style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.amberAccent,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (fatigueState.lastTestCompletedAt != null) {
+      final hours = fatigueState.timeRemaining.inHours;
+      final minutes = fatigueState.timeRemaining.inMinutes.remainder(60);
+
+      return GlassCard(
+        child: Row(
+          children: [
+            const Icon(Icons.timer_outlined, color: AppColors.mainBlue, size: 28),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(AppLocalizations.of(context)!.suiviDeFatigueVisuelle5h,
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textMain),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    AppLocalizations.of(context)!.prochainControle(hours, minutes),
+                    style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+
+  List<TutorialStepInfo> _buildTutorialSteps(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return [
+      TutorialStepInfo(
+        title: l.dashboardTutorialTitleAi,
+        description: l.dashboardTutorialDescAi,
+        icon: Icons.auto_awesome_rounded,
+        targetAlignment: const Alignment(0, -0.65),
+        targetHeightRatio: 0.26,
+      ),
+      TutorialStepInfo(
+        title: l.dashboardTutorialTitleStatus,
+        description: l.dashboardTutorialDescStatus,
+        icon: Icons.verified_user_rounded,
+        targetAlignment: const Alignment(0, -0.1),
+        targetHeightRatio: 0.16,
+      ),
+      TutorialStepInfo(
+        title: l.dashboardTutorialTitleStart,
+        description: l.dashboardTutorialDescStart,
+        icon: Icons.play_circle_fill_rounded,
+        targetAlignment: const Alignment(0, -0.65),
+        targetHeightRatio: 0.26,
+      ),
+    ];
   }
 }

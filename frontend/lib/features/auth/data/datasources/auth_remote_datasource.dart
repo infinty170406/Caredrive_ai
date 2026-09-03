@@ -1,36 +1,42 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../core/network/backend_api_client.dart';
 
-/// L'interface de la DataSource d'authentification IAM Keycloak / Gateway Backend
+/// DataSource d'authentification — 100% Firebase Auth.
+/// L'identity-service backend a été supprimé : Firebase gère l'authentification
+/// et fournit un token JWT (ID Token) injecté dans les appels aux microservices backend.
 abstract class AuthRemoteDataSource {
-  Future<Map<String, dynamic>> signInWithEmail(String email, String password);
+  Future<UserCredential> signInWithEmailAndPassword(String email, String password);
   Future<void> signOut();
+  User? get currentUser;
 }
 
-/// L'implémentation de la DataSource d'authentification via l'API Gateway Kong/Keycloak
 class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
-  final BackendApiClient _apiClient;
+  final FirebaseAuth _firebaseAuth;
 
-  AuthRemoteDataSourceImpl(this._apiClient);
+  AuthRemoteDataSourceImpl(this._firebaseAuth);
 
   @override
-  Future<Map<String, dynamic>> signInWithEmail(String email, String password) async {
+  Future<UserCredential> signInWithEmailAndPassword(String email, String password) async {
     try {
-      final response = await _apiClient.login(email, password);
-      return response;
-    } catch (e) {
-      throw Exception('Erreur de connexion IAM: $e');
+      return await _firebaseAuth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+    } on FirebaseAuthException catch (e) {
+      throw Exception('Erreur Firebase Auth (${e.code}): ${e.message}');
     }
   }
 
   @override
   Future<void> signOut() async {
-    // Déconnexion de la session locale et IAM
+    await _firebaseAuth.signOut();
   }
+
+  @override
+  User? get currentUser => _firebaseAuth.currentUser;
 }
 
-/// Provider pour injecter la DataSource IAM
+/// Provider Firebase Auth DataSource
 final authRemoteDataSourceProvider = Provider<AuthRemoteDataSource>((ref) {
-  final apiClient = ref.watch(backendApiClientProvider);
-  return AuthRemoteDataSourceImpl(apiClient);
+  return AuthRemoteDataSourceImpl(FirebaseAuth.instance);
 });

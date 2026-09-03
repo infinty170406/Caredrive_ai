@@ -291,7 +291,7 @@ class TestSessionNotifier extends StateNotifier<TestSession> {
     ];
     
     // Le test d'éblouissement comporte 1 essai unique
-    if (updated.length >= 1) {
+    if (updated.isNotEmpty) {
       state = _copy(
         glareRecoveryResults: updated,
         currentTest: TestType.glare,

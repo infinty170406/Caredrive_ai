@@ -6,6 +6,6 @@ void main() {
   testWidgets('App démarre sur l\'onboarding', (WidgetTester tester) async {
     await tester.pumpWidget(const ProviderScope(child: CaredriveApp()));
     await tester.pumpAndSettle();
-    expect(find.text('Votre vision,\nvotre sécurité'), findsOneWidget);
+    expect(find.text('CareDrive IA'), findsOneWidget);
   });
 }

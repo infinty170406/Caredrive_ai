@@ -1,20 +1,22 @@
-import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'glare_stimulus.dart';
 
 /// Configuration du moteur de séquence d'éblouissement.
 class GlareAnimationConfig {
   final Duration cycleDuration;
+  final double flashFrequencyHz;
   final double maxRgbOffset;
   final double maxGlowRadius;
   final double maxFlashIntensity;
   final double maxGhostOffset;
 
   const GlareAnimationConfig({
-    this.cycleDuration = const Duration(milliseconds: 120),
+    this.cycleDuration = const Duration(milliseconds: 50),
+    this.flashFrequencyHz = 20.0,
     this.maxRgbOffset = 26.0,
     this.maxGlowRadius = 48.0,
-    this.maxFlashIntensity = 0.95,
+    this.maxFlashIntensity = 1.0,
     this.maxGhostOffset = 32.0,
   });
 }
@@ -110,7 +112,6 @@ class DynamicGlareEffectWidgetState extends State<DynamicGlareEffectWidget>
         double glowRadius = 0.0;
         double ghostOpacity = 0.0;
         double ghostOffset = 0.0;
-        double scaleJitter = 1.0;
 
         // Glow & Bloom ramp up / down (0.05 à 0.45)
         if (t >= 0.05 && t < 0.45) {
@@ -128,7 +129,6 @@ class DynamicGlareEffectWidgetState extends State<DynamicGlareEffectWidget>
         // Inversion Noir / Blanc (0.45 à 0.65)
         if (t >= 0.45 && t < 0.65) {
           isInverted = true;
-          scaleJitter = 1.08;
         }
 
         // RGB Split / Aberration chromatique (0.55 à 0.85)
@@ -282,7 +282,6 @@ class DynamicGlareEffectWidgetState extends State<DynamicGlareEffectWidget>
               // ---------------------------------------------------
               // 4. PETITE CROIX ROUGE CENTRALE PARFAITEMENT IMMOBILE
               // ---------------------------------------------------
-              // La croix rouge centrale reste 100% immobile au centre
               stimulusWidget,
 
               // ---------------------------------------------------

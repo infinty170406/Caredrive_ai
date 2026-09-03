@@ -13,10 +13,9 @@ class CaredriveTextField extends StatelessWidget {
   final bool obscureText;
   final bool readOnly;
 
-  CaredriveTextField({
+  const CaredriveTextField({
     super.key,
-    String? label,
-    String? labelText,
+    this.label = '',
     this.hintText,
     this.controller,
     this.keyboardType = TextInputType.text,
@@ -26,7 +25,7 @@ class CaredriveTextField extends StatelessWidget {
     this.prefixIcon,
     this.obscureText = false,
     this.readOnly = false,
-  }) : label = label ?? labelText ?? '';
+  });
 
   @override
   Widget build(BuildContext context) {

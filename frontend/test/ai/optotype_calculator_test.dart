@@ -33,7 +33,7 @@ void main() {
         acuity: 0.1,
         ppi: 300,
       );
-      final expected = (400 * 0.0145444 / 25.4) * 300;
+      const expected = (400 * 0.0145444 / 25.4) * 300;
       expect(p, closeTo(expected, 1e-6));
     });
 

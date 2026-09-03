@@ -13,6 +13,9 @@ enum TestType {
   lowVisionCD,
   lowVisionMD,
   glare,
+  cffFatigue,               // Test CFF (Fréquence Critique de Fusion)
+  contrastSensitivityFatigue,// Anneau de Landolt à contraste variable
+  readingSpeedFatigue,       // Vitesse de lecture et anomalies
 }
 
 enum EyeSide { od, og }
@@ -411,3 +414,78 @@ class TestSession {
     }
   }
 }
+
+/// Résultat du test de Fréquence Critique de Fusion (CFF).
+class CffResult {
+  final double thresholdHz;
+  final double baselineHz;
+  final List<double> trialThresholds;
+
+  const CffResult({
+    required this.thresholdHz,
+    this.baselineHz = 45.0,
+    this.trialThresholds = const [],
+  });
+
+  double get fatigueDropPercentage {
+    if (baselineHz <= 0) return 0;
+    final drop = (baselineHz - thresholdHz) / baselineHz * 100;
+    return drop.clamp(0, 100);
+  }
+
+  bool get isNormal => thresholdHz >= 38.0;
+}
+
+/// Résultat du test de sensibilité au contraste & réactivité (Landolt).
+class ContrastSensitivityResult {
+  final double minContrastPercentage;
+  final double meanReactionTimeMs;
+  final int totalErrors;
+  final int totalTrials;
+
+  const ContrastSensitivityResult({
+    required this.minContrastPercentage,
+    required this.meanReactionTimeMs,
+    this.totalErrors = 0,
+    this.totalTrials = 5,
+  });
+
+  double get errorRate => totalTrials > 0 ? (totalErrors / totalTrials) * 100 : 0;
+}
+
+/// Résultat du test de vitesse de lecture & détection d'anomalies.
+class ReadingSpeedResult {
+  final double wpm;
+  final double anomalyAccuracy;
+  final double timePerLineMs;
+
+  const ReadingSpeedResult({
+    required this.wpm,
+    required this.anomalyAccuracy,
+    required this.timePerLineMs,
+  });
+}
+
+/// Résultat global de la session de fatigue visuelle (post-5h).
+class VisualFatigueResult {
+  final DateTime testedAt;
+  final CffResult cff;
+  final ContrastSensitivityResult contrast;
+  final ReadingSpeedResult reading;
+  final double fatigueIndex; // 0 (reposé) à 100 (fatigue sévère)
+
+  const VisualFatigueResult({
+    required this.testedAt,
+    required this.cff,
+    required this.contrast,
+    required this.reading,
+    required this.fatigueIndex,
+  });
+
+  String get fatigueLevelLabel {
+    if (fatigueIndex < 30) return 'Faible (Reposé)';
+    if (fatigueIndex < 65) return 'Modérée (Prudence)';
+    return 'Élevée (Pause Nécessaire)';
+  }
+}
+

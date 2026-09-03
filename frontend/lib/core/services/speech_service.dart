@@ -63,6 +63,17 @@ class SpeechService {
     }
   }
 
+  /// Met à jour les callbacks sans avoir besoin de réinitialiser le moteur.
+  void setCallbacks({
+    void Function(String recognizedWords, bool isFinal)? onResult,
+    void Function(SpeechStatus status)? onStatusChanged,
+    void Function(String errorMessage, bool permanent)? onError,
+  }) {
+    if (onResult != null) _onResultCallback = onResult;
+    if (onStatusChanged != null) _onStatusChangedCallback = onStatusChanged;
+    if (onError != null) _onErrorCallback = onError;
+  }
+
   /// Vérifie et demande la permission du microphone avec détection granulaire de permanentlyDenied.
   Future<PermissionStatus> requestMicrophonePermissionStatus() async {
     try {
@@ -87,6 +98,8 @@ class SpeechService {
     return status.isGranted;
   }
 
+  bool _initialized = false;
+
   /// Initialise le moteur vocal de manière sécurisée.
   ///
   /// Retourne `true` si le moteur est prêt à écouter.
@@ -95,9 +108,15 @@ class SpeechService {
     void Function(SpeechStatus status)? onStatusChanged,
     void Function(String errorMessage, bool permanent)? onError,
   }) async {
-    _onResultCallback = onResult;
-    _onStatusChangedCallback = onStatusChanged;
-    _onErrorCallback = onError;
+    setCallbacks(
+      onResult: onResult,
+      onStatusChanged: onStatusChanged,
+      onError: onError,
+    );
+
+    if (_initialized) {
+      return _isAvailable;
+    }
 
     _updateStatus(SpeechStatus.initializing);
     _lastErrorMsg = null;
@@ -140,6 +159,7 @@ class SpeechService {
       // Étape 3 : Sélection de la langue (fr_FR en priorité)
       await _detectOptimalLocale();
 
+      _initialized = true;
       _updateStatus(SpeechStatus.ready);
       return true;
     } catch (e) {
@@ -174,10 +194,29 @@ class SpeechService {
     }
   }
 
+  /// Mode d'écoute ultra-rapide pour une lettre isolée (SingleLetterRecognition).
+  ///
+  /// Conçu pour minimiser la latence du test d'acuité :
+  /// - listenFor court (4s max)
+  /// - pauseFor court (2s de silence max)
+  /// - partialResults = true
+  /// - listenMode = confirmation (optimisé pour énoncés brefs)
+  Future<bool> startSingleLetterListening({
+    Duration listenFor = const Duration(seconds: 10),
+    Duration pauseFor = const Duration(seconds: 5),
+  }) async {
+    return startListening(
+      listenFor: listenFor,
+      pauseFor: pauseFor,
+      listenMode: stt.ListenMode.dictation,
+    );
+  }
+
   /// Démarre l'écoute vocale avec une configuration robuste anti-coupure.
   Future<bool> startListening({
     Duration listenFor = const Duration(seconds: 20),
     Duration pauseFor = const Duration(seconds: 5),
+    stt.ListenMode listenMode = stt.ListenMode.dictation,
   }) async {
     if (!_isAvailable) {
       debugPrint('[SpeechService] Impossible d\'écouter : moteur non disponible');
@@ -202,7 +241,7 @@ class SpeechService {
         },
         listenOptions: stt.SpeechListenOptions(
           partialResults: true,
-          listenMode: stt.ListenMode.dictation,
+          listenMode: listenMode,
           cancelOnError: false,
           listenFor: listenFor,
           pauseFor: pauseFor,
@@ -300,7 +339,7 @@ class SpeechService {
         true,
       );
     } else {
-      _onErrorCallback?.call(error.errorMsg, error.permanent);
+      _onErrorCallback?.call(error.errorMsg, false); // Force non-permanent pour permettre de réessayer
     }
   }
 

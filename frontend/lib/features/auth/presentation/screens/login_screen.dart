@@ -1,13 +1,14 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/caredrive_button.dart';
 import '../../../../core/widgets/caredrive_text_field.dart';
-import '../../../../core/network/backend_api_client.dart';
-import '../../../profile/domain/entities/user_profile.dart';
+import '../../../../core/services/firebase_auth_service.dart';
+import '../../../../core/services/firestore_service.dart';
 import '../../../profile/presentation/providers/profile_provider.dart';
-
+import '../../../vision_test/presentation/providers/test_session_provider.dart';
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -17,72 +18,124 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _identifierController = TextEditingController();
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
-  String _selectedRole = 'ROLE_PATIENT';
-  bool _isOfflineMode = false;
   bool _isLoading = false;
+  bool _obscurePassword = true;
   String? _errorMessage;
+  String? _successMessage;
+
+  final FirebaseAuthService _firebaseAuthService = FirebaseAuthService();
 
   @override
   void dispose() {
-    _identifierController.dispose();
+    _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
-  Future<void> _handleLogin() async {
-    if (!_formKey.currentState!.validate()) return;
+  // ---------------------------------------------------------------------------
+  // 1. CONNEXION PAR ADRESSE E-MAIL ET MOT DE PASSE (FIREBASE AUTH)
+  // ---------------------------------------------------------------------------
+
+  Future<void> _handleEmailPasswordLogin() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text.trim();
+
+    if (email.isEmpty || !email.contains('@')) {
+      setState(() {
+      _errorMessage = AppLocalizations.of(context)!.emailInvalide;
+        _successMessage = null;
+      });
+      return;
+    }
+
+    if (password.isEmpty) {
+      setState(() {
+      _errorMessage = AppLocalizations.of(context)!.motDePasseRequisLogin;
+        _successMessage = null;
+      });
+      return;
+    }
 
     setState(() {
       _isLoading = true;
       _errorMessage = null;
+      _successMessage = null;
     });
 
-    if (_isOfflineMode || _selectedRole == 'ROLE_PATIENT') {
-      await Future.delayed(const Duration(milliseconds: 400));
-      
-      ref.read(userProfileProvider.notifier).setProfile(
-        UserProfile(
-          name: _identifierController.text.trim().isNotEmpty
-              ? _identifierController.text.trim()
-              : 'Patient (Candidat au Permis)',
-          age: 32,
-          gender: Gender.homme,
-          profession: Profession.taxi,
-        ),
+    try {
+      final userCred = await _firebaseAuthService.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+
+      final uid = userCred.user?.uid ?? 'guest_user';
+      final loadedProfile = await FirestoreService().loadOrCreateUserProfile(
+        uid: uid,
+        email: email,
+        fallbackName: userCred.user?.displayName,
+        authProvider: 'email_password',
       );
 
       if (mounted) {
-        setState(() => _isLoading = false);
+        ref.read(testSessionProvider.notifier).resetSession();
+        ref.read(userProfileProvider.notifier).setProfile(loadedProfile);
         context.go('/dashboard');
       }
-      return;
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = AppLocalizations.of(context)!.emailOuMotDePasseIncorrect;
+        });
+      }
     }
+  }
 
-    final apiClient = ref.read(backendApiClientProvider);
-    final response = await apiClient.login(
-      _identifierController.text.trim(),
-      _passwordController.text,
-    );
+  // ---------------------------------------------------------------------------
+  // 2. CONNEXION VIA GOOGLE (GOOGLE SIGN-IN)
+  // ---------------------------------------------------------------------------
 
-    if (mounted) {
-      setState(() => _isLoading = false);
+  Future<void> _handleGoogleSignIn() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+      _successMessage = null;
+    });
 
-      if (response['success'] != false) {
-        ref.read(userProfileProvider.notifier).setProfile(
-          UserProfile(
-            name: _identifierController.text.trim(),
-            age: 35,
-            gender: Gender.homme,
-            profession: Profession.taxi,
-          ),
+    try {
+      final userCred = await _firebaseAuthService.signInWithGoogle();
+      final user = userCred?.user;
+
+      if (user != null) {
+        final email = user.email ?? 'conducteur.google@caredrive.cm';
+        final loadedProfile = await FirestoreService().loadOrCreateUserProfile(
+          uid: user.uid,
+          email: email,
+          fallbackName: user.displayName,
+          fallbackPhotoUrl: user.photoURL,
+          authProvider: 'google',
         );
-        context.go('/dashboard');
+
+        if (mounted) {
+          ref.read(testSessionProvider.notifier).resetSession();
+          ref.read(userProfileProvider.notifier).setProfile(loadedProfile);
+          context.go('/dashboard');
+        }
       } else {
         setState(() {
-          _errorMessage = response['message'] ?? 'Erreur d\'authentification avec Keycloak / IAM';
+          _isLoading = false;
+          _errorMessage = AppLocalizations.of(context)!.connexionGoogleAnnulee;
+        });
+      }
+    } catch (e) {
+      debugPrint('AUTH_LOG: Erreur Google Sign-In: $e');
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = AppLocalizations.of(context)!.echecConnexionGoogle(e.toString());
         });
       }
     }
@@ -90,8 +143,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final healthAsync = ref.watch(backendHealthProvider);
-
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
@@ -104,7 +155,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         child: SafeArea(
           child: Column(
             children: [
-              // Top Bar
+              // Barre supérieure
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Row(
@@ -119,8 +170,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         }
                       },
                     ),
-                    const Text(
-                      'Connexion Sécurisée',
+                    Text(AppLocalizations.of(context)!.connexionEspaceConducteur,
                       style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
                     ),
                   ],
@@ -130,11 +180,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               Expanded(
                 child: Center(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
+                    padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 440),
                       child: Container(
-                        padding: const EdgeInsets.all(28.0),
+                        padding: const EdgeInsets.all(24.0),
                         decoration: BoxDecoration(
                           color: AppColors.surface,
                           borderRadius: BorderRadius.circular(28),
@@ -154,60 +204,88 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               Center(
                                 child: Image.asset(
                                   'assets/images/logo.png',
-                                  height: 90,
+                                  height: 70,
                                   fit: BoxFit.contain,
+                                  errorBuilder: (_, __, ___) => const Icon(
+                                    Icons.drive_eta_rounded,
+                                    size: 60,
+                                    color: AppColors.primary,
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 8),
-                              const Text(
-                                'Plateforme Dépistage Visuel IA & Permis',
+                              Text(AppLocalizations.of(context)!.bienvenueSurCaredriveAi,
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.primaryNavy,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                AppLocalizations.of(context)!.connectezVousSubtitle,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 12,
                                   color: AppColors.textSecondary,
                                 ),
                               ),
-                              const SizedBox(height: 20),
+                              const SizedBox(height: 24),
 
-                              // Health Status indicator
-                              healthAsync.when(
-                                data: (isOnline) => Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                  decoration: BoxDecoration(
-                                    color: isOnline
-                                        ? AppColors.successContainer
-                                        : AppColors.warningContainer,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        isOnline ? Icons.cloud_done_rounded : Icons.cloud_off_rounded,
-                                        size: 16,
-                                        color: isOnline ? AppColors.mainGreen : AppColors.warning,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          isOnline
-                                              ? 'IAM / Gateway Médical Connecté'
-                                              : 'Mode Hors-Ligne (Données Locales)',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: isOnline ? AppColors.mainGreen : AppColors.warning,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                              // -------------------------------------------------------------
+                              // OPTION 1: BOUTON SE CONNECTER AVEC GOOGLE
+                              // -------------------------------------------------------------
+                              OutlinedButton.icon(
+                                onPressed: _isLoading ? null : _handleGoogleSignIn,
+                                icon: Container(
+                                  padding: const EdgeInsets.all(2),
+                                  child: const Icon(
+                                    Icons.g_mobiledata_rounded,
+                                    size: 30,
+                                    color: Color(0xFF4285F4),
                                   ),
                                 ),
-                                loading: () => const LinearProgressIndicator(minHeight: 2),
-                                error: (_, __) => const SizedBox.shrink(),
+                                label: Text(AppLocalizations.of(context)!.continuerAvecGoogle,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.onSurface,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(vertical: 14),
+                                  side: const BorderSide(color: AppColors.outlineVariant, width: 1.5),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  backgroundColor: Colors.white,
+                                  elevation: 1,
+                                ),
                               ),
-                              const SizedBox(height: 16),
 
+                              const SizedBox(height: 20),
+
+                              // SÉPARATEUR "OU"
+                              Row(
+                                children: [
+                                  const Expanded(child: Divider(color: AppColors.outlineVariant)),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                                    child: Text(AppLocalizations.of(context)!.ouAvecVotreEMail,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.onSurfaceVariant.withValues(alpha: 0.8),
+                                      ),
+                                    ),
+                                  ),
+                                  const Expanded(child: Divider(color: AppColors.outlineVariant)),
+                                ],
+                              ),
+
+                              const SizedBox(height: 20),
+
+                              // MESSAGES D'ERREUR OU DE SUCCÈS
                               if (_errorMessage != null) ...[
                                 Container(
                                   padding: const EdgeInsets.all(12),
@@ -215,125 +293,94 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     color: AppColors.errorContainer,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
-                                  child: Text(
-                                    _errorMessage!,
-                                    style: const TextStyle(color: AppColors.error, fontSize: 13),
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 20),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          _errorMessage!,
+                                          style: const TextStyle(color: AppColors.error, fontSize: 12),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(height: 16),
+                                const SizedBox(height: 14),
                               ],
 
-                              // Role Selection
-                              const Text(
-                                'Profil Utilisateur',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                              ),
-                              const SizedBox(height: 6),
-                              DropdownButtonFormField<String>(
-                                initialValue: _selectedRole,
-                                isExpanded: true,
-                                decoration: InputDecoration(
-                                  prefixIcon: const Icon(Icons.badge_outlined, color: AppColors.mainBlue),
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              if (_successMessage != null) ...[
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.successContainer,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: AppColors.mainGreen.withValues(alpha: 0.3)),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.check_circle_outline_rounded, color: AppColors.mainGreen, size: 20),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          _successMessage!,
+                                          style: const TextStyle(color: AppColors.mainGreen, fontSize: 12, fontWeight: FontWeight.w600),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                items: const [
-                                  DropdownMenuItem(
-                                    value: 'ROLE_PATIENT',
-                                    child: Text('Patient / Candidat au Permis', overflow: TextOverflow.ellipsis),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 'ROLE_EXAMINER',
-                                    child: Text('Agent Dépisteur / Examinateur', overflow: TextOverflow.ellipsis),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 'ROLE_DOCTOR',
-                                    child: Text('Médecin Ophtalmologiste', overflow: TextOverflow.ellipsis),
-                                  ),
-                                ],
-                                onChanged: (val) {
-                                  if (val != null) setState(() => _selectedRole = val);
-                                },
-                              ),
-                              const SizedBox(height: 16),
+                                const SizedBox(height: 14),
+                              ],
 
-                              // Name / Identifier
+                              // -------------------------------------------------------------
+                              // OPTION 2: FORMULAIRE CONNEXION E-MAIL & MOT DE PASSE
+                              // -------------------------------------------------------------
                               CaredriveTextField(
-                                controller: _identifierController,
-                                labelText: 'Nom & Prénom / N° CNI',
-                                prefixIcon: Icons.person_outline_rounded,
+                                controller: _emailController,
+                                label: AppLocalizations.of(context)!.adresseEmail,
+                                hintText: 'exemple@caredrive.cm',
+                                prefixIcon: Icons.email_outlined,
+                                keyboardType: TextInputType.emailAddress,
                               ),
-                              const SizedBox(height: 16),
-
-                              // Password (if applicable)
-                              if (_selectedRole != 'ROLE_PATIENT') ...[
-                                CaredriveTextField(
-                                  controller: _passwordController,
-                                  labelText: 'Mot de passe IAM Keycloak',
-                                  obscureText: true,
-                                  prefixIcon: Icons.lock_outline_rounded,
+                              const SizedBox(height: 14),
+                              CaredriveTextField(
+                                controller: _passwordController,
+                                label: AppLocalizations.of(context)!.motDePasse,
+                                hintText: '••••••••',
+                                prefixIcon: Icons.lock_outline_rounded,
+                                obscureText: _obscurePassword,
+                                suffix: IconButton(
+                                  icon: Icon(
+                                    _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                                    color: AppColors.onSurfaceVariant,
+                                    size: 20,
+                                  ),
+                                  onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                                 ),
-                                const SizedBox(height: 12),
-                              ],
-
-                              // Biometric & Quick Sign-in Mockups
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      onPressed: () {
-                                        _identifierController.text = 'Jean Dupont';
-                                        _handleLogin();
-                                      },
-                                      icon: const Icon(Icons.fingerprint_rounded, color: AppColors.mainBlue),
-                                      label: const Text('Biométrie'),
-                                      style: OutlinedButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(vertical: 12),
-                                        side: const BorderSide(color: AppColors.outline),
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      onPressed: () {
-                                        _identifierController.text = 'Conducteur Démo';
-                                        _handleLogin();
-                                      },
-                                      icon: const Icon(Icons.g_mobiledata_rounded, size: 24, color: AppColors.mainGreen),
-                                      label: const Text('Compte IA'),
-                                      style: OutlinedButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(vertical: 12),
-                                        side: const BorderSide(color: AppColors.outline),
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                      ),
-                                    ),
-                                  ),
-                                ],
                               ),
                               const SizedBox(height: 20),
-
-                              // Submit Button
                               CaredriveButton(
-                                label: 'Accéder à mon Évaluation',
-                                icon: Icons.arrow_forward_rounded,
+                                label: AppLocalizations.of(context)!.seConnecter,
+                                icon: Icons.login_rounded,
                                 isLoading: _isLoading,
-                                onPressed: _handleLogin,
+                                onPressed: _handleEmailPasswordLogin,
                               ),
-                              const SizedBox(height: 16),
+
+                              const SizedBox(height: 24),
+
+                              // LIEN CREER UN PROFIL
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  const Text(
-                                    'Nouveau conducteur ? ',
+                                  Text(AppLocalizations.of(context)!.nouveauConducteur,
                                     style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
                                   ),
                                   GestureDetector(
                                     onTap: () => context.push('/create-profile'),
-                                    child: const Text(
-                                      'Créer un Profil',
+                                    child: Text(AppLocalizations.of(context)!.creerUnProfil,
                                       style: TextStyle(
-                                        color: AppColors.mainBlue,
+                                        color: AppColors.primary,
                                         fontWeight: FontWeight.bold,
                                         fontSize: 13,
                                       ),

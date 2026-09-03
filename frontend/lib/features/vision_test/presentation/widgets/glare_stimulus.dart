@@ -1,46 +1,50 @@
 import 'package:flutter/material.dart';
 
-/// Composant visuel indépendant représentant le stimulus central du test d'éblouissement.
-/// Le stimulus est totalement découplé de la logique d'animation et des effets d'éblouissement.
+/// Croix de fixation centrale fine (non-grasse), de taille réduite et strictement fixe.
 class GlareStimulus extends StatelessWidget {
   final double size;
   final Color primaryColor;
   final Color accentColor;
   final double strokeWidth;
+  final Color? colorOverride;
 
   const GlareStimulus({
     super.key,
-    this.size = 36.0,
+    this.size = 28.0,
     this.primaryColor = Colors.white,
     this.accentColor = Colors.redAccent,
-    this.strokeWidth = 2.5,
+    this.strokeWidth = 2,
+    this.colorOverride,
   });
 
   @override
   Widget build(BuildContext context) {
-    final barThickness = (size * 0.16).clamp(3.0, 8.0);
+    final effectiveAccent = colorOverride ?? accentColor;
+    final barThickness = strokeWidth.clamp(1.0, 2.0);
+
     return SizedBox(
       width: size,
       height: size,
       child: Stack(
         alignment: Alignment.center,
         children: [
-          // Barre verticale de la petite croix rouge
+          // Croix de fixation fine - barre verticale
           Container(
             width: barThickness,
-            height: size,
+            height: size * 0.75,
             decoration: BoxDecoration(
-              color: accentColor,
-              borderRadius: BorderRadius.circular(1.5),
+              color: effectiveAccent,
+              borderRadius: BorderRadius.circular(1.0),
             ),
           ),
-          // Barre horizontale de la petite croix rouge
+
+          // Croix de fixation fine - barre horizontale
           Container(
-            width: size,
+            width: size * 0.75,
             height: barThickness,
             decoration: BoxDecoration(
-              color: accentColor,
-              borderRadius: BorderRadius.circular(1.5),
+              color: effectiveAccent,
+              borderRadius: BorderRadius.circular(1.0),
             ),
           ),
         ],

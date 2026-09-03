@@ -1,6 +1,7 @@
-import 'package:go_router/go_router.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/onboarding/presentation/screens/splash_screen.dart';
 import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
@@ -21,20 +22,24 @@ import '../../features/vision_test/presentation/screens/visual_field_test_screen
 import '../../features/vision_test/presentation/screens/color_vision_test_screen.dart';
 import '../../features/vision_test/presentation/screens/low_vision_test_screen.dart';
 import '../../features/vision_test/presentation/screens/glare_test_screen.dart';
+import '../../features/vision_test/presentation/screens/cff_test_screen.dart';
 import '../../features/vision_test/presentation/screens/test_results_screen.dart';
 import '../../features/vision_test/presentation/screens/medical_certificate_screen.dart';
-
+import '../../features/vision_test/presentation/screens/pdf_viewer_screen.dart';
 import '../../features/onboarding/presentation/screens/first_time_tutorial_screen.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
-/// Route initiale au lancement de l'app : splash screen par défaut.
 final initialLocationProvider = Provider<String>((_) => '/splash');
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
     initialLocation: ref.watch(initialLocationProvider),
+    redirect: (context, state) {
+      // Authentication disabled - allow navigating to all routes directly
+      return null;
+    },
     routes: [
       GoRoute(path: '/splash', builder: (_, __) => const SplashScreen()),
       GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
@@ -54,9 +59,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/test-champ-visuel', builder: (_, __) => const VisualFieldTestScreen()),
       GoRoute(path: '/test-couleurs', builder: (_, __) => const ColorVisionTestScreen()),
       GoRoute(path: '/test-eblouissement', builder: (_, __) => const GlareTestScreen()),
+      GoRoute(path: '/cff-test', builder: (_, __) => const CffTestScreen()),
+      GoRoute(path: '/test-fatigue', builder: (_, __) => const CffTestScreen()),
       GoRoute(path: '/resultats', builder: (_, __) => const TestResultsScreen()),
       GoRoute(path: '/attestation-officielle', builder: (_, __) => const MedicalCertificateScreen()),
       GoRoute(path: '/certificat-medical', builder: (_, __) => const MedicalCertificateScreen()),
+      GoRoute(path: '/certificat-pdf', builder: (_, __) => const PdfViewerScreen()),
+      GoRoute(path: '/pdf-viewer', builder: (_, __) => const PdfViewerScreen()),
       GoRoute(path: '/audit-logs', builder: (_, __) => const AuditLogsScreen()),
       GoRoute(path: '/sync-status', builder: (_, __) => const SyncStatusScreen()),
       GoRoute(path: '/historique-conducteurs', builder: (_, __) => const DriverSearchHistoryScreen()),

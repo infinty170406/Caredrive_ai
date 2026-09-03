@@ -307,7 +307,7 @@ void main() {
 
     test('mémoire de correction : mention réglementaire', () {
       final v = engine.evaluate(
-        session: session(odCorrect: 8, ogCorrect: 7),
+        session: session(odCorrect: 5, ogCorrect: 4),
         candidate: candidate(LicenseClass.b),
       );
       expect(v.needsCorrection, isTrue);

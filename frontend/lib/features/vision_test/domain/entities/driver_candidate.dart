@@ -95,4 +95,19 @@ class DriverCandidate {
         'has_spectacles_correction': hasSpectaclesCorrection,
         'is_monophtalmie': isMonophtalmie,
       };
+
+  factory DriverCandidate.fromJson(Map<String, dynamic> json) => DriverCandidate(
+        id: json['id'] as String? ?? 'CD-SAVE',
+        nationalId: json['national_id'] as String? ?? json['nationalId'] as String? ?? '',
+        firstName: json['first_name'] as String? ?? json['firstName'] as String? ?? '',
+        lastName: json['last_name'] as String? ?? json['lastName'] as String? ?? '',
+        birthDate: DateTime.tryParse(json['birth_date'] as String? ?? json['birthDate'] as String? ?? '') ?? DateTime(1995, 1, 1),
+        gender: json['gender'] as String? ?? 'M',
+        phoneNumber: json['phone_number'] as String? ?? json['phoneNumber'] as String? ?? '',
+        region: json['region'] as String? ?? '',
+        drivingLicenseNumber: json['license_number'] as String? ?? json['drivingLicenseNumber'] as String? ?? '',
+        licenseClassTargeted: LicenseClass.fromCode(json['license_class_targeted'] as String? ?? json['licenseClassTargeted'] as String? ?? 'B'),
+        hasSpectaclesCorrection: json['has_spectacles_correction'] as bool? ?? json['hasSpectaclesCorrection'] as bool? ?? false,
+        isMonophtalmie: json['is_monophtalmie'] as bool? ?? json['isMonophtalmie'] as bool? ?? false,
+      );
 }

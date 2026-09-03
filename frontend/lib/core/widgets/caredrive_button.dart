@@ -13,16 +13,15 @@ class CaredriveButton extends StatefulWidget {
   final bool fullWidth;
   final ButtonVariant variant;
 
-  CaredriveButton({
+  const CaredriveButton({
     super.key,
-    String? label,
-    String? text,
+    this.label = '',
     this.onPressed,
     this.icon,
     this.isLoading = false,
     this.fullWidth = true,
     this.variant = ButtonVariant.primary,
-  }) : label = label ?? text ?? '';
+  });
 
   @override
   State<CaredriveButton> createState() => _CaredriveButtonState();

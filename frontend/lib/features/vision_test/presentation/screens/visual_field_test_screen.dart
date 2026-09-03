@@ -1,3 +1,4 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,7 +12,6 @@ import '../../domain/services/stimulus_generator.dart';
 import '../../domain/services/visual_field_engine.dart';
 import '../providers/test_session_provider.dart';
 import '../widgets/test_instruction_dialog.dart';
-
 /// Dépistage du champ visuel clinique selon le protocole Melbourne Rapid Fields.
 class VisualFieldTestScreen extends ConsumerStatefulWidget {
   const VisualFieldTestScreen({super.key});
@@ -65,19 +65,19 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
   }
 
   void _showInstructionModal() {
+    final l10n = AppLocalizations.of(context)!;
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (context) => TestInstructionDialog(
-        title: 'Test du Champ Visuel (MRF)',
-        description:
-            'Protocole clinique de dépistage du champ visuel. Fixez la croix rouge dans le coin indiqué et appuyez à l\'écran dès que vous apercevez un flash blanc.',
+        title: l10n.testChampVisuelMrf,
+        description: l10n.protocoleCliniqueChampVisuel,
         icon: Icons.grid_view_rounded,
-        bulletPoints: const [
-          'Fixez uniquement la croix rouge, sans bouger le regard',
-          'Appuyez immédiatement quand vous détectez un point lumineux',
-          'Certains essais ne comportent aucun stimulus (contrôle faux positifs)',
-          'Le protocole se répète pour les 4 coins afin de cartographier la rétine',
+        bulletPoints: [
+          l10n.fixezUniquementLaCroix,
+          l10n.appuyezImmediatementPointLumineux,
+          l10n.certainsEssaisSansStimulus,
+          l10n.protocoleRepete4Coins,
         ],
         onStart: () {
           setState(() {
@@ -100,7 +100,7 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
       _phase = VisualFieldPhase.testing;
     });
 
-    VoiceAlert.speak('Fixez la croix rouge en ${_cornerLabel(corner)}.');
+    VoiceAlert.speak(AppLocalizations.of(context)!.fixezLaCroixRougeEn(_cornerLabel(corner)), languageCode: Localizations.localeOf(context).languageCode);
     _scheduleNextStimulus();
   }
 
@@ -312,8 +312,10 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
   }
 
   Widget _buildTopHeader(TestSession session) {
+    final l10n = AppLocalizations.of(context)!;
     final totalStimuli = _currentSequence.length;
     final progress = totalStimuli > 0 ? (_stimulusIndex / totalStimuli) : 0.0;
+    final eyeName = _currentEye == EyeSide.od ? l10n.oeilDroitLabel : l10n.oeilGaucheLabel;
 
     return Positioned(
       top: 12,
@@ -331,7 +333,7 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
             child: Row(
               children: [
                 Text(
-                  'Œil ${_currentEye == EyeSide.od ? 'Droit' : 'Gauche'} · Tour ${_cornerIndex + 1}/${_corners.length}',
+                  '${l10n.oeilDroitLabel.split(' ')[0]} $eyeName · ${l10n.tourIndex(_cornerIndex + 1, _corners.length)}',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 13,
@@ -377,9 +379,8 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
                 const SizedBox(width: 6),
                 const Icon(Icons.videocam_rounded, color: Colors.greenAccent, size: 14),
                 const SizedBox(width: 6),
-                const Text(
-                  'Contrôle Caméra Anti-Triche : ACTIF',
-                  style: TextStyle(
+                Text(l10n.controleCameraAntiTricheActif,
+                  style: const TextStyle(
                     color: Colors.greenAccent,
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
@@ -394,8 +395,9 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
   }
 
   Widget _buildEyeSelectionScreen() {
-    final eyeLabel = _currentEye == EyeSide.od ? 'Œil Droit (OD)' : 'Œil Gauche (OG)';
-    final coverLabel = _currentEye == EyeSide.od ? 'Cachez l\'œil gauche' : 'Cachez l\'œil droit';
+    final l10n = AppLocalizations.of(context)!;
+    final eyeLabel = _currentEye == EyeSide.od ? '${l10n.oeilDroitLabel} (OD)' : '${l10n.oeilGaucheLabel} (OG)';
+    final coverEye = _currentEye == EyeSide.od ? l10n.oeilGaucheLabel.toLowerCase() : l10n.oeilDroitLabel.toLowerCase();
 
     return Center(
       child: Padding(
@@ -410,7 +412,7 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
             ),
             const SizedBox(height: 20),
             Text(
-              'Préparation : $eyeLabel',
+              '${l10n.preparationLabel} : $eyeLabel',
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 22,
@@ -419,7 +421,7 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              coverLabel,
+              l10n.cachezOeil(coverEye),
               style: const TextStyle(
                 color: AppColors.outlineVariant,
                 fontSize: 16,
@@ -437,8 +439,7 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
                 _startCornerTest(_corners[_cornerIndex]);
               },
               icon: const Icon(Icons.play_arrow_rounded),
-              label: const Text(
-                'Prêt — Démarrer la séquence',
+              label: Text(AppLocalizations.of(context)!.pretDemarrerLaSequence,
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
             ),
@@ -464,7 +465,7 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
               style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Fixez la croix rouge qui va apparaître dans le coin d\'écran.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.outlineVariant, fontSize: 14),
@@ -478,7 +479,7 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
               onPressed: () => _startCornerTest(corner),
-              child: const Text('Continuer', style: TextStyle(fontWeight: FontWeight.bold)),
+              child: Text(AppLocalizations.of(context)!.continuer, style: TextStyle(fontWeight: FontWeight.bold)),
             ),
           ],
         ),
@@ -490,11 +491,10 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
-        children: const [
+        children: [
           CircularProgressIndicator(color: AppColors.secondary),
           SizedBox(height: 24),
-          Text(
-            'Le test est en cours...',
+          Text(AppLocalizations.of(context)!.leTestEstEnCours,
             style: TextStyle(
               color: Colors.white,
               fontSize: 18,
@@ -502,8 +502,7 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
             ),
           ),
           SizedBox(height: 8),
-          Text(
-            'Génération de la carte de sensibilité et analyse des temps de réaction.',
+          Text(AppLocalizations.of(context)!.generationDeLaCarteDeSensibiliteEtAnalyse,
             style: TextStyle(color: AppColors.outlineVariant, fontSize: 13),
           ),
         ],

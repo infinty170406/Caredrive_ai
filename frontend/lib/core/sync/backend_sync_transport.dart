@@ -19,12 +19,19 @@ class BackendSyncTransport implements SyncTransport {
     required String entityType,
     required SyncModel entity,
   }) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    final operationId = 'FLUTTER_MOBILE_CLIENT:${entity.id}:${DateTime.now().millisecondsSinceEpoch}';
+
     final payloadBatch = {
       'clientDeviceId': 'FLUTTER_MOBILE_CLIENT',
       'items': [
         {
+          'operationId': operationId,   // Clé d'idempotence backend
           'entityId': entity.id,
           'entityType': entityType.toUpperCase(),
+          'operation': 'CREATE',        // CREATE | UPDATE | DELETE
+          'clientTimestamp': now,       // ISO 8601 UTC
+          'version': 1,
           'jsonPayload': entity.toString(),
         }
       ]

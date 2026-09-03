@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import '../constants/app_colors.dart';
 import 'glass_card.dart';
 import 'interactive_app_tutorial_overlay.dart';
@@ -196,7 +197,10 @@ class _PageTutorialOverlayState extends State<PageTutorialOverlay>
                             side: const BorderSide(color: AppColors.outline),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           ),
-                          child: const Text('Précédent', style: TextStyle(fontSize: 13)),
+                          child: Text(
+                            AppLocalizations.of(context)!.passer,
+                            style: const TextStyle(fontSize: 13),
+                          ),
                         ),
                         const SizedBox(width: 10),
                       ],
@@ -217,8 +221,8 @@ class _PageTutorialOverlayState extends State<PageTutorialOverlay>
                           ),
                           label: Text(
                             _currentStep == widget.steps.length - 1
-                                ? 'Page Suivante'
-                                : 'Étape Suivante',
+                                ? AppLocalizations.of(context)!.continuer
+                                : AppLocalizations.of(context)!.continuer,
                             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                           ),
                         ),

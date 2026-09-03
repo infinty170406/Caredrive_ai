@@ -23,7 +23,7 @@ class SnellenEngine {
 
   /// Génère une orientation aléatoire pour le E de Snellen.
   SnellenEOrientation getRandomOrientation() {
-    final values = SnellenEOrientation.values;
+    const values = SnellenEOrientation.values;
     return values[_random.nextInt(values.length)];
   }
 

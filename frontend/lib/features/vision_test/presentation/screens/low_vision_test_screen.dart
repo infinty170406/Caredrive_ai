@@ -1,3 +1,4 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,7 +7,6 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/voice_alert.dart';
 import '../../domain/entities/test_entities.dart';
 import '../providers/test_session_provider.dart';
-
 /// Low-vision rescue test.
 ///
 /// Three phases: PL (light perception), CD (counting fingers),
@@ -78,10 +78,11 @@ class _LowVisionTestScreenState extends ConsumerState<LowVisionTestScreen>
       session = ref.read(testSessionProvider);
     }
 
+    final l10n = AppLocalizations.of(context)!;
     final eyeLabel =
-        session.currentEye == EyeSide.od ? 'Œil Droit' : 'Œil Gauche';
-    final subtitle = _phaseSubtitle(session.currentTest);
-    VoiceAlert.speak('Palier 1 non atteint. Épreuve de basse vision pour l\'$eyeLabel. $subtitle');
+        session.currentEye == EyeSide.od ? l10n.oeilDroitLabel : l10n.oeilGaucheLabel;
+    final subtitle = _phaseSubtitle(context, session.currentTest);
+    VoiceAlert.speak(l10n.palier1NonAtteintEpreuve(eyeLabel, subtitle));
 
     switch (session.currentTest) {
       case TestType.lowVisionPL:
@@ -183,10 +184,11 @@ class _LowVisionTestScreenState extends ConsumerState<LowVisionTestScreen>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final session = ref.watch(testSessionProvider);
     final currentTest = session.isLowVision ? session.currentTest : TestType.lowVisionPL;
     final eyeLabel =
-        session.currentEye == EyeSide.od ? 'Œil Droit' : 'Œil Gauche';
+        session.currentEye == EyeSide.od ? l10n.oeilDroitLabel : l10n.oeilGaucheLabel;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -206,7 +208,7 @@ class _LowVisionTestScreenState extends ConsumerState<LowVisionTestScreen>
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      'Palier 1 échoué – basse vision : $eyeLabel',
+                      l10n.palier1EchoueBasseVision(eyeLabel),
                       style: Theme.of(context).textTheme.labelLarge?.copyWith(
                             color: AppColors.onTertiaryContainer,
                             fontWeight: FontWeight.bold,
@@ -220,12 +222,12 @@ class _LowVisionTestScreenState extends ConsumerState<LowVisionTestScreen>
             const SizedBox(height: 24),
             // ── title ───────────────────────────────────────────
             Text(
-              _phaseTitle(currentTest),
+              _phaseTitle(context, currentTest),
               style: Theme.of(context).textTheme.headlineLarge,
             ),
             const SizedBox(height: 8),
             Text(
-              _phaseSubtitle(currentTest),
+              _phaseSubtitle(context, currentTest),
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: AppColors.onSurfaceVariant,
                   ),
@@ -248,7 +250,7 @@ class _LowVisionTestScreenState extends ConsumerState<LowVisionTestScreen>
                   const Icon(Icons.mic, color: AppColors.secondary),
                   const SizedBox(width: 12),
                   Text(
-                    _voicePrompt(currentTest),
+                    _voicePrompt(context, currentTest),
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                           fontWeight: FontWeight.w500,
                         ),
@@ -465,7 +467,7 @@ class _LowVisionTestScreenState extends ConsumerState<LowVisionTestScreen>
                 foregroundColor: AppColors.onSecondary,
                 minimumSize: const Size.fromHeight(56),
               ),
-              child: const Text('Oui, je vois', style: TextStyle(fontSize: 18)),
+              child: Text(AppLocalizations.of(context)!.ouiJeVois, style: TextStyle(fontSize: 18)),
             ),
           ),
           const SizedBox(width: 16),
@@ -477,7 +479,7 @@ class _LowVisionTestScreenState extends ConsumerState<LowVisionTestScreen>
                 side: const BorderSide(color: AppColors.error),
                 minimumSize: const Size.fromHeight(56),
               ),
-              child: const Text('Non, rien', style: TextStyle(fontSize: 18)),
+              child: Text(AppLocalizations.of(context)!.nonRien, style: const TextStyle(fontSize: 18)),
             ),
           ),
         ],
@@ -486,40 +488,43 @@ class _LowVisionTestScreenState extends ConsumerState<LowVisionTestScreen>
   }
 
   // ── helpers ───────────────────────────────────────────────────
-  String _phaseTitle(TestType t) {
+  String _phaseTitle(BuildContext context, TestType t) {
+    final l10n = AppLocalizations.of(context)!;
     switch (t) {
       case TestType.lowVisionPL:
-        return 'Perception Lumineuse';
+        return l10n.perceptionLumineuseTitle;
       case TestType.lowVisionCD:
-        return 'Comptage des Doigts';
+        return l10n.comptageDoigtsTitle;
       case TestType.lowVisionMD:
-        return 'Mouvement de la Main';
+        return l10n.mouvementMainTitle;
       default:
-        return 'Basse vision';
+        return l10n.perceptionLumineuseTitle;
     }
   }
 
-  String _phaseSubtitle(TestType t) {
+  String _phaseSubtitle(BuildContext context, TestType t) {
+    final l10n = AppLocalizations.of(context)!;
     switch (t) {
       case TestType.lowVisionPL:
-        return 'Indiquez si vous voyez une lumière à l\'écran.';
+        return l10n.perceptionLumineuseSub;
       case TestType.lowVisionCD:
-        return 'Combien de doigts voyez-vous ?';
+        return l10n.comptageDoigtsSub;
       case TestType.lowVisionMD:
-        return 'Dans quelle direction la main se déplace-t-elle ?';
+        return l10n.mouvementMainSub;
       default:
         return '';
     }
   }
 
-  String _voicePrompt(TestType t) {
+  String _voicePrompt(BuildContext context, TestType t) {
+    final l10n = AppLocalizations.of(context)!;
     switch (t) {
       case TestType.lowVisionPL:
-        return '"Voyez-vous la lumière ?"';
+        return l10n.voicePromptLumiere;
       case TestType.lowVisionCD:
-        return '"Combien de doigts ?"';
+        return l10n.voicePromptDoigts;
       case TestType.lowVisionMD:
-        return '"Vers où va la main ?"';
+        return l10n.voicePromptMain;
       default:
         return '';
     }

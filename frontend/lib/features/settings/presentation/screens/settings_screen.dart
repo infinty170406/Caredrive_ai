@@ -1,16 +1,16 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/config/app_config.dart';
-import '../../../../core/network/backend_api_client.dart';
 import '../../../profile/domain/entities/user_profile.dart';
 import '../../../profile/presentation/providers/profile_provider.dart';
 import '../../../vision_test/presentation/providers/screening_verdict_provider.dart';
 import '../../../vision_test/presentation/providers/test_session_provider.dart';
+import '../../../vision_test/presentation/providers/fatigue_provider.dart';
+import '../../../vision_test/presentation/screens/cff_test_screen.dart';
 import '../../../vision_test/presentation/screens/consent_screen.dart';
 import '../providers/settings_provider.dart';
-
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -20,12 +20,11 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(userProfileProvider);
     final settings = ref.watch(settingsProvider);
-    final appConfig = ref.watch(appConfigProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Paramètres', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: Text(AppLocalizations.of(context)!.parametres, style: TextStyle(fontWeight: FontWeight.bold)),
         centerTitle: true,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
@@ -36,73 +35,92 @@ class SettingsScreen extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            _sectionTitle(context, 'Compte'),
+            _sectionTitle(context, AppLocalizations.of(context)!.sectionCompte),
             _buildProfileCard(context, profile),
             if (profile != null) ...[
               const SizedBox(height: 8),
               _buildTile(
                 context,
+                icon: Icons.badge_outlined,
+                title: AppLocalizations.of(context)!.informationsConducteurEtPermis,
+                subtitle: AppLocalizations.of(context)!.modifierDonneesPreRemplies,
+                trailing: const Icon(Icons.chevron_right, color: AppColors.primary),
+                onTap: () => context.push('/enregistrement'),
+              ),
+              _buildTile(
+                context,
                 icon: Icons.logout,
                 iconColor: AppColors.error,
-                title: 'Se déconnecter',
-                subtitle: 'Supprime le profil de cet appareil',
+                title: AppLocalizations.of(context)!.seDeconnecterTile,
+                subtitle: AppLocalizations.of(context)!.supprimerProfilAppareil,
                 trailing: const Icon(Icons.chevron_right, color: AppColors.outline),
                 onTap: () => _confirmAndLogout(context, ref),
               ),
             ],
+
             const SizedBox(height: 24),
-            _sectionTitle(context, 'Connexion Backend Microservices'),
-            const SizedBox(height: 8),
-            _buildTile(
-              context,
-              icon: Icons.dns_rounded,
-              title: 'URL Gateway Microservices (Kong)',
-              subtitle: appConfig.backendBaseUrl,
-              trailing: const Icon(Icons.edit_rounded, color: AppColors.primary),
-              onTap: () => _showBackendUrlDialog(context, ref, appConfig.backendBaseUrl),
-            ),
-            _buildTile(
-              context,
-              icon: Icons.cloud_sync_rounded,
-              title: 'Statut de Synchronisation Cloud',
-              subtitle: 'Gérer la file d\'attente Isar & RabbitMQ',
-              trailing: const Icon(Icons.chevron_right, color: AppColors.outline),
-              onTap: () => context.push('/sync-status'),
-            ),
-            const SizedBox(height: 24),
-            _sectionTitle(context, 'Dépistage'),
+            _sectionTitle(context, AppLocalizations.of(context)!.sectionDepistage),
             const SizedBox(height: 8),
             _buildSwitchTile(
               context,
               icon: Icons.volume_up,
-              title: 'Sons du dépistage',
-              subtitle: 'Bips de validation des optotypes',
+              title: AppLocalizations.of(context)!.sonsDuDepistage,
+              subtitle: AppLocalizations.of(context)!.bipsValidationOptotypes,
               value: settings.soundOn,
               onChanged: (v) => ref.read(settingsProvider.notifier).setSoundOn(v),
             ),
             _buildSwitchTile(
               context,
               icon: Icons.record_voice_over,
-              title: 'Validation vocale des lettres',
-              subtitle: 'Reconnaissance vocale pendant le test d\'acuité',
+              title: AppLocalizations.of(context)!.validationVocaleLettres,
+              subtitle: AppLocalizations.of(context)!.reconnaissanceVocalePendantTest,
               value: settings.voiceValidation,
               onChanged: (v) => ref.read(settingsProvider.notifier).setVoiceValidation(v),
             ),
             _buildSwitchTile(
               context,
               icon: Icons.straighten,
-              title: 'Vérifier la distance au démarrage',
-              subtitle: 'Rappel de recul si l\'optotype n\'est pas lisible',
+              title: AppLocalizations.of(context)!.verifierDistanceAuDemarrage,
+              subtitle: AppLocalizations.of(context)!.rappelReculOptotype,
               value: settings.checkDistanceOnStartup,
               onChanged: (v) => ref.read(settingsProvider.notifier).setCheckDistanceOnStartup(v),
             ),
+            const SizedBox(height: 24),
+            _sectionTitle(context, AppLocalizations.of(context)!.sectionEvaluationFatigue),
+            const SizedBox(height: 8),
+            _buildTile(
+              context,
+              icon: Icons.hourglass_top_rounded,
+              title: AppLocalizations.of(context)!.simuler5hEcoulees,
+              subtitle: AppLocalizations.of(context)!.declencherRappelFatigue,
+              trailing: const Icon(Icons.play_arrow, color: AppColors.primary),
+              onTap: () async {
+                await ref.read(fatigueProvider.notifier).simulateFiveHoursPassed();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(AppLocalizations.of(context)!.simulationActivee5HeuresEcouleesLeTestDe),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                }
+              },
+            ),
+            _buildTile(
+              context,
+              icon: Icons.remove_red_eye_outlined,
+              title: AppLocalizations.of(context)!.lancerTestFatigueVisuelle,
+              subtitle: AppLocalizations.of(context)!.testCffContrasteVitesse,
+              trailing: const Icon(Icons.chevron_right, color: AppColors.primary),
+              onTap: () => context.push('/cff-test'),
+            ),
             const SizedBox(height: 28),
-            _sectionTitle(context, 'Compte et données'),
+            _sectionTitle(context, AppLocalizations.of(context)!.sectionCompteEtDonnees),
             const SizedBox(height: 8),
             _buildTile(
               context,
               icon: Icons.language,
-              title: 'Langue',
+              title: AppLocalizations.of(context)!.langue,
               subtitle: _languages[settings.language] ?? 'Français',
               trailing: DropdownButtonHideUnderline(
                 child: DropdownButton<String>(
@@ -129,8 +147,8 @@ class SettingsScreen extends ConsumerWidget {
             _buildTile(
               context,
               icon: Icons.privacy_tip_outlined,
-              title: 'Consentement et confidentialité',
-              subtitle: 'Loi n° 2024/017, art. 41 — consulter ou retirer',
+              title: AppLocalizations.of(context)!.consentementEtConfidentialite,
+              subtitle: AppLocalizations.of(context)!.loiConsentement,
               trailing: const Icon(Icons.chevron_right, color: AppColors.outline),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
@@ -141,16 +159,16 @@ class SettingsScreen extends ConsumerWidget {
             _buildTile(
               context,
               icon: Icons.auto_stories_rounded,
-              title: 'Revoir le tutoriel d\'accueil',
-              subtitle: 'Rejouer l\'expérience d\'onboarding en 9 étapes',
+              title: AppLocalizations.of(context)!.revoirTutorielAccueil,
+              subtitle: AppLocalizations.of(context)!.rejouerOnboarding,
               trailing: const Icon(Icons.chevron_right, color: AppColors.outline),
               onTap: () => context.push('/tutoriel-accueil'),
             ),
             _buildTile(
               context,
               icon: Icons.shield_outlined,
-              title: 'Sécurité des données',
-              subtitle: 'Chiffrement AES-256 de bout en bout',
+              title: AppLocalizations.of(context)!.securiteDesDonneesTile,
+              subtitle: AppLocalizations.of(context)!.chiffrementAes256,
               trailing: const Icon(Icons.check_circle, color: AppColors.success),
               onTap: () => _showDataSecurityDialog(context),
             ),
@@ -158,79 +176,32 @@ class SettingsScreen extends ConsumerWidget {
               context,
               icon: Icons.delete_sweep_outlined,
               iconColor: AppColors.error,
-              title: 'Effacer les données locales',
-              subtitle: 'Profil, réglages et sessions de dépistage',
+              title: AppLocalizations.of(context)!.effacerDonneesLocalesTile,
+              subtitle: AppLocalizations.of(context)!.profilReglagesEtSessions,
               trailing: const Icon(Icons.chevron_right, color: AppColors.outline),
               onTap: () => _confirmClearData(context, ref),
             ),
             const SizedBox(height: 28),
-            _sectionTitle(context, 'À propos'),
+            _sectionTitle(context, AppLocalizations.of(context)!.sectionAPropos),
             const SizedBox(height: 8),
             _buildTile(
               context,
               icon: Icons.info_outline,
-              title: 'Version',
-              subtitle: 'CareDrive-AI 1.0.0 — Dépistage visuel réglementaire',
+              title: AppLocalizations.of(context)!.versionApp,
+              subtitle: 'CareDrive-AI 1.0.0',
               trailing: const Icon(Icons.chevron_right, color: AppColors.outline),
               onTap: () => _showAboutDialog(context),
             ),
             _buildTile(
               context,
               icon: Icons.help_outline,
-              title: 'Aide',
-              subtitle: 'Comment utiliser le dépistage',
+              title: AppLocalizations.of(context)!.aideTitle,
+              subtitle: AppLocalizations.of(context)!.commentUtiliserLeDepistageSubtitle,
               trailing: const Icon(Icons.chevron_right, color: AppColors.outline),
               onTap: () => _showHelpDialog(context),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  void _showBackendUrlDialog(BuildContext context, WidgetRef ref, String currentUrl) {
-    final controller = TextEditingController(text: currentUrl);
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('URL Gateway Microservices'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Saisissez l\'adresse du point d\'entrée Kong API Gateway (ex: http://localhost:8000/api/v1 ou http://10.0.2.2:8000/api/v1 pour émulateur Android) :',
-              style: TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                labelText: 'Base URL Backend',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Annuler'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final newUrl = controller.text.trim();
-              if (newUrl.isNotEmpty) {
-                await ref.read(appConfigProvider.notifier).setBackendBaseUrl(newUrl);
-                ref.refresh(backendHealthProvider);
-                if (dialogContext.mounted) {
-                  Navigator.pop(dialogContext);
-                }
-              }
-            },
-            child: const Text('Enregistrer'),
-          ),
-        ],
       ),
     );
   }
@@ -262,12 +233,12 @@ class SettingsScreen extends ConsumerWidget {
                   child: Icon(Icons.person, color: AppColors.primary),
                 ),
                 const SizedBox(width: 16),
-                const Expanded(
-                  child: Text('Aucun profil enregistré sur cet appareil'),
+                Expanded(
+                  child: Text(AppLocalizations.of(context)!.aucunProfilEnregistreSurCetAppareil),
                 ),
                 TextButton(
                   onPressed: () => context.go('/profile'),
-                  child: const Text('Créer'),
+                  child: Text(AppLocalizations.of(context)!.creer),
                 ),
               ],
             )
@@ -295,7 +266,7 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        profile.phone ?? _professionLabel(profile.profession),
+                        profile.phone ?? _professionLabel(context, profile.profession),
                         style: const TextStyle(
                           fontSize: 12,
                           color: AppColors.onSurfaceVariant,
@@ -306,23 +277,24 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 TextButton(
                   onPressed: () => context.go('/profile'),
-                  child: const Text('Modifier'),
+                  child: Text(AppLocalizations.of(context)!.modifier),
                 ),
               ],
             ),
     );
   }
 
-  String _professionLabel(Profession profession) {
+  String _professionLabel(BuildContext context, Profession profession) {
+    final l = AppLocalizations.of(context)!;
     switch (profession) {
       case Profession.taxi:
-        return 'Chauffeur de taxi';
+        return l.chauffeurTaxi;
       case Profession.chauffeurBus:
-        return 'Chauffeur de bus';
+        return l.chauffeurBus;
       case Profession.camion:
-        return 'Chauffeur de camion';
+        return l.chauffeurCamion;
       case Profession.mototaxi:
-        return 'Moto-taxi';
+        return l.motoTaxi;
     }
   }
 
@@ -400,23 +372,25 @@ class SettingsScreen extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Se déconnecter'),
-        content: const Text('Le profil sera supprimé de cet appareil. Voulez-vous continuer ?'),
+        title: Text(AppLocalizations.of(context)!.seDeconnecter),
+        content: Text(AppLocalizations.of(context)!.leProfilSeraSupprimeDeCetAppareilVoulez),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Annuler'),
+            child: Text(AppLocalizations.of(context)!.annuler),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            child: const Text('Déconnecter'),
+            child: Text(AppLocalizations.of(context)!.deconnecter),
           ),
         ],
       ),
     );
     if (confirmed != true) return;
-    _logout(context, ref);
+    if (context.mounted) {
+      _logout(context, ref);
+    }
   }
 
   void _logout(BuildContext context, WidgetRef ref) {
@@ -431,20 +405,18 @@ class SettingsScreen extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Effacer les données locales'),
-        content: const Text(
-          'Le profil, les réglages et toutes les sessions de dépistage seront '
-          'supprimés de cet appareil. Cette action est irréversible.',
+        title: Text(AppLocalizations.of(context)!.effacerLesDonneesLocales),
+        content: Text(AppLocalizations.of(context)!.leProfilLesReglagesEtToutesLesSessions
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Annuler'),
+            child: Text(AppLocalizations.of(context)!.annuler),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            child: const Text('Effacer'),
+            child: Text(AppLocalizations.of(context)!.effacer),
           ),
         ],
       ),
@@ -462,18 +434,13 @@ class SettingsScreen extends ConsumerWidget {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Sécurité des données'),
-        content: const Text(
-          'Toutes les données nominatives, les enregistrements vocaux '
-          'transitoires et les scores d\'aptitude sont chiffrés (AES-256). '
-          'Les flux vidéo bruts du visage ne quittent jamais la mémoire vive '
-          'de l\'appareil. L\'accès est réservé aux médecins agréés et aux '
-          'autorités ministérielles compétentes (Loi n° 2024/017).',
+        title: Text(AppLocalizations.of(context)!.securiteDesDonnees),
+        content: Text(AppLocalizations.of(context)!.toutesLesDonneesNominativesLesEnregistrementsVocaux
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Fermer'),
+            child: Text(AppLocalizations.of(context)!.fermer),
           ),
         ],
       ),
@@ -484,17 +451,12 @@ class SettingsScreen extends ConsumerWidget {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('CareDrive-AI'),
-        content: const Text(
-          'Version 1.0.0\n\n'
-          'Dépistage visuel réglementaire de l\'aptitude à la conduite.\n\n'
-          'Conforme à l\'Arrêté N° 001/MINT/MINSANTE du 15/01/2024 et à la '
-          'Loi n° 2024/017 sur la protection des données personnelles.',
-        ),
+        title: Text(AppLocalizations.of(context)!.caredriveAi),
+        content: Text(AppLocalizations.of(context)!.aboutContent),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Fermer'),
+            child: Text(AppLocalizations.of(context)!.fermer),
           ),
         ],
       ),
@@ -505,20 +467,12 @@ class SettingsScreen extends ConsumerWidget {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Comment utiliser le dépistage'),
-        content: const Text(
-          '1. Tenez le téléphone à environ 40 cm du visage.\n'
-          '2. Lisez chaque lettre affichée à haute voix (validation vocale).\n'
-          '3. Un clavier de secours est disponible si la voix n\'est pas '
-          'reconnue.\n'
-          '4. Couvrez un œil pendant le test d\'acuité, puis l\'autre.\n'
-          '5. À la fin, le rapport d\'aptitude est consultable et exportable '
-          'en PDF.',
-        ),
+        title: Text(AppLocalizations.of(context)!.commentUtiliserLeDepistage),
+        content: Text(AppLocalizations.of(context)!.helpContent),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Fermer'),
+            child: Text(AppLocalizations.of(context)!.fermer),
           ),
         ],
       ),

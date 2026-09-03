@@ -17,7 +17,7 @@ class AppConfig {
   const AppConfig({required this.backendBaseUrl});
 
   // Endpoints Microservices exposés unifiés via Nginx API Gateway conteneurisé
-  String get authUrl => '$backendBaseUrl/identity';
+  // Note: L'authentification est gérée par Firebase Auth — pas d'identity-service backend
   String get driversUrl => '$backendBaseUrl/drivers';
   String get screeningsUrl => '$backendBaseUrl/screenings';
   String get visionUrl => '$backendBaseUrl/vision';
@@ -25,7 +25,9 @@ class AppConfig {
   String get telemetryUrl => '$backendBaseUrl/telemetry';
   String get notificationsUrl => '$backendBaseUrl/notifications';
   String get storageUrl => '$backendBaseUrl/storage';
+  String get certificatesUrl => '$backendBaseUrl/certificates'; // storage-service: GET /verify/{id}
   String get auditUrl => '$backendBaseUrl/audit';
+  String get aiUrl => '$backendBaseUrl/ai';              // ai-service: POST /analyze, GET /health
 }
 
 class AppConfigNotifier extends StateNotifier<AppConfig> {

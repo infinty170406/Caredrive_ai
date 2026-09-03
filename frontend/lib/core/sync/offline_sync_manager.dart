@@ -114,7 +114,7 @@ class OfflineSyncManager {
   /// Déclenche un cycle de synchronisation de la file d'attente.
   Future<SyncBatchResult> processQueue() async {
     if (_processing) {
-      return SyncBatchResult(synced: 0, failed: 0, errors: const []);
+      return const SyncBatchResult(synced: 0, failed: 0, errors: []);
     }
     _processing = true;
     var synced = 0;
@@ -150,14 +150,14 @@ class OfflineSyncManager {
   Future<_SyncAttempt> _syncOne(SyncOperation op) async {
     try {
       if (!await transport.isOnline) {
-        return _SyncAttempt(false, 'Hors ligne');
+        return const _SyncAttempt(false, 'Hors ligne');
       }
       final remote = await transport.push(entityType: op.entityType, entity: op.entity);
       final winner = resolveLastWriteWins(local: op.entity, remote: remote.entity);
       if (winner.id == remote.entity.id && winner.updatedAt.isAfter(op.entity.updatedAt)) {
         // Le serveur est plus récent : il écrasera la base locale.
       }
-      return _SyncAttempt(true, null);
+      return const _SyncAttempt(true, null);
     } catch (e) {
       return _SyncAttempt(false, e.toString());
     }

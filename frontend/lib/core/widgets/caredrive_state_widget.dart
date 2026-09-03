@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_spacing.dart';
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 
 enum AppUiState { loading, success, empty, error, offline, syncing }
 
@@ -26,28 +27,29 @@ class CaredriveStateWidget extends StatelessWidget {
     if (state == AppUiState.success && child != null) {
       return child!;
     }
+    final l10n = AppLocalizations.of(context)!;
 
     return Center(
       child: Padding(
         padding: AppSpacing.p24,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             _buildIcon(context),
             AppSpacing.gapV16,
             Text(
-              _resolveTitle(),
+              _resolveTitle(l10n),
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: AppColors.onSurface,
                   ),
             ),
-            if (_resolveMessage().isNotEmpty) ...[
+            if (_resolveMessage(l10n).isNotEmpty) ...[
               AppSpacing.gapV8,
               Text(
-                _resolveMessage(),
+                _resolveMessage(l10n),
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: AppColors.onSurfaceVariant,
@@ -59,7 +61,7 @@ class CaredriveStateWidget extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: onRetry,
                 icon: const Icon(Icons.refresh, size: 18),
-                label: const Text('Réessayer'),
+                label: Text(l10n.reessayer),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                   shape: RoundedRectangleBorder(
@@ -102,33 +104,34 @@ class CaredriveStateWidget extends StatelessWidget {
     }
   }
 
-  String _resolveTitle() {
+  String _resolveTitle(AppLocalizations l10n) {
     if (title != null) return title!;
     switch (state) {
       case AppUiState.loading:
-        return 'Chargement en cours...';
+        return l10n.chargementEnCours;
       case AppUiState.syncing:
-        return 'Synchronisation en cours...';
+        return l10n.synchronisationEnCours;
       case AppUiState.empty:
-        return 'Aucune donnée disponible';
+        return l10n.aucuneDonneeDisponible;
       case AppUiState.error:
-        return 'Une erreur est survenue';
+        return l10n.uneErreurEstSurvenue;
       case AppUiState.offline:
-        return 'Mode Hors-Ligne Actif';
+        return l10n.modeHorsLigneActif;
       case AppUiState.success:
-        return 'Opération réussie';
+        return l10n.operationReussie;
     }
   }
 
-  String _resolveMessage() {
+  String _resolveMessage(AppLocalizations l10n) {
     if (message != null) return message!;
     switch (state) {
       case AppUiState.offline:
-        return 'Les données sont enregistrées localement et seront synchronisées au retour de la connexion.';
+        return l10n.donneesEnregistreesLocablement;
       case AppUiState.error:
-        return 'Veuillez vérifier votre connexion réseau ou réorganiser votre demande.';
+        return l10n.veuillezVerifierConnexionReseau;
       default:
         return '';
     }
   }
 }
+

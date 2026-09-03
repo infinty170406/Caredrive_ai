@@ -1,3 +1,4 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,7 +9,6 @@ import '../../../../core/widgets/caredrive_button.dart';
 import '../../../../core/widgets/glass_card.dart';
 import '../../../../core/widgets/interactive_app_tutorial_overlay.dart';
 import '../../../../core/widgets/modern_bottom_nav.dart';
-import '../../../../core/widgets/page_tutorial_overlay.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../vision_test/domain/entities/test_entities.dart';
 import '../../../vision_test/presentation/providers/test_session_provider.dart';
@@ -18,20 +18,21 @@ import '../providers/profile_provider.dart';
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
+  // Tutorial steps built lazily via _buildProfileSteps(context) for localization.
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(userProfileProvider);
     final session = ref.watch(testSessionProvider);
     final candidate = ref.watch(candidateProvider);
-    final tourState = ref.watch(guidedTourProvider);
-    final isTourActive = tourState.isActive && tourState.stage == TourStage.profile;
+    final tourStage = ref.watch(guidedTourProvider);
+    final isTourActive = tourStage == GuidedTourStage.profile;
 
     if (profile == null) {
       return Scaffold(
         backgroundColor: AppColors.background,
         appBar: AppBar(
-          title: const Text(
-            'Mon Profil Médical',
+          title: Text(AppLocalizations.of(context)!.monProfilMedical,
             style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.bold),
           ),
           centerTitle: true,
@@ -50,8 +51,7 @@ class ProfileScreen extends ConsumerWidget {
                     color: AppColors.primaryNavy,
                   ),
                   const SizedBox(height: 16),
-                  const Text(
-                    'Aucun profil conducteur trouvé',
+                  Text(AppLocalizations.of(context)!.aucunProfilConducteurTrouve,
                     style: TextStyle(
                       fontFamily: 'Poppins',
                       fontSize: 18,
@@ -60,14 +60,14 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'Enregistrez vos informations personnelles pour débuter les évaluations médicales et générer votre certificat d\'aptitude visuelle.',
+                  Text(
+                    AppLocalizations.of(context)!.enregistrerMesDonneesPersonnelles,
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                    style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
                   ),
                   const SizedBox(height: 24),
                   CaredriveButton(
-                    label: 'Créer mon Profil Conducteur',
+                    label: AppLocalizations.of(context)!.creerMonProfilConducteur,
                     icon: Icons.add_circle_outline_rounded,
                     onPressed: () => context.go('/create-profile'),
                   ),
@@ -84,11 +84,13 @@ class ProfileScreen extends ConsumerWidget {
         session.letterTestsOG.isNotEmpty;
 
     final status = session.aptitude;
-    final statusBadge = status == AptitudeStatus.apte
-        ? DrivingStatus.apte
-        : status == AptitudeStatus.inapte
-            ? DrivingStatus.inapte
-            : DrivingStatus.aEvaluer;
+    final statusBadge = !hasFinishedTest
+        ? DrivingStatus.enAttente
+        : status == AptitudeStatus.apte
+            ? DrivingStatus.apte
+            : status == AptitudeStatus.inapte
+                ? DrivingStatus.inapte
+                : DrivingStatus.aEvaluer;
 
     return Stack(
       children: [
@@ -97,8 +99,7 @@ class ProfileScreen extends ConsumerWidget {
           appBar: AppBar(
             backgroundColor: AppColors.surface,
             elevation: 0,
-            title: const Text(
-              'Mon Profil Conducteur',
+            title: Text(AppLocalizations.of(context)!.monProfilConducteur,
               style: TextStyle(
                 fontFamily: 'Poppins',
                 fontWeight: FontWeight.bold,
@@ -192,7 +193,7 @@ class ProfileScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${_professionLabel(profile.profession)} — Permis Catégorie B',
+                          '${_professionLabel(context, profile.profession)} — ${AppLocalizations.of(context)!.permisCategorie}',
                           style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -200,11 +201,13 @@ class ProfileScreen extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
                           children: [
                             StatusBadge(status: statusBadge, isCompact: true),
-                            const SizedBox(width: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                               decoration: BoxDecoration(
@@ -212,12 +215,12 @@ class ProfileScreen extends ConsumerWidget {
                                 borderRadius: BorderRadius.circular(20),
                                 border: Border.all(color: AppColors.mainBlue.withValues(alpha: 0.3)),
                               ),
-                              child: const Row(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(Icons.shield_outlined, size: 14, color: AppColors.mainBlue),
                                   SizedBox(width: 4),
-                                  Text(
-                                    'Identité IAM Validée',
+                                  Text(AppLocalizations.of(context)!.identiteIamValidee,
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold,
@@ -240,8 +243,8 @@ class ProfileScreen extends ConsumerWidget {
                         child: _buildMetricTile(
                           context,
                           icon: Icons.cake_outlined,
-                          label: 'Âge',
-                          value: '${profile.age} ans',
+                          label: AppLocalizations.of(context)!.age,
+                          value: AppLocalizations.of(context)!.ageAns(profile.age),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -249,8 +252,10 @@ class ProfileScreen extends ConsumerWidget {
                         child: _buildMetricTile(
                           context,
                           icon: Icons.wc_rounded,
-                          label: 'Genre',
-                          value: profile.gender == Gender.homme ? 'Homme' : 'Femme',
+                          label: AppLocalizations.of(context)!.genre,
+                          value: profile.gender == Gender.homme
+                              ? AppLocalizations.of(context)!.homme
+                              : AppLocalizations.of(context)!.femme,
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -258,8 +263,10 @@ class ProfileScreen extends ConsumerWidget {
                         child: _buildMetricTile(
                           context,
                           icon: Icons.remove_red_eye_outlined,
-                          label: 'Dépistage',
-                          value: hasFinishedTest ? 'Complété' : 'En attente',
+                          label: AppLocalizations.of(context)!.depistage,
+                          value: hasFinishedTest
+                              ? AppLocalizations.of(context)!.complete
+                              : AppLocalizations.of(context)!.enAttente,
                           isSuccess: hasFinishedTest,
                         ),
                       ),
@@ -271,29 +278,63 @@ class ProfileScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Row(
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Icon(Icons.badge_outlined, color: AppColors.primaryNavy, size: 20),
-                            SizedBox(width: 8),
-                            Text(
-                              'Dossier Médical & Identité',
-                              style: TextStyle(
-                                fontFamily: 'Poppins',
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.textMain,
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Icon(Icons.badge_outlined, color: AppColors.primaryNavy, size: 20),
+                                  SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(AppLocalizations.of(context)!.dossierMedicalIdentite,
+                                      style: TextStyle(
+                                        fontFamily: 'Poppins',
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.textMain,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            InkWell(
+                              onTap: () => context.push('/enregistrement'),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.edit_outlined, size: 16, color: AppColors.mainBlue),
+                                    SizedBox(width: 4),
+                                    Text(AppLocalizations.of(context)!.modifier,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.mainBlue,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ],
                         ),
                         const Divider(height: 24),
-                        _buildInfoRow('Nom complet', candidate?.fullName ?? profile.name),
-                        _buildInfoRow('N° CNI / Identifiant', candidate?.nationalId ?? 'Non renseigné'),
-                        _buildInfoRow('Téléphone', candidate?.phoneNumber ?? profile.phone ?? 'Non renseigné'),
-                        _buildInfoRow('Région de résidence', candidate?.region ?? 'Non renseignée'),
+                        _buildInfoRow(AppLocalizations.of(context)!.nomComplet, candidate?.fullName ?? profile.name),
+                        _buildInfoRow(AppLocalizations.of(context)!.nCniIdentifiant, candidate?.nationalId ?? AppLocalizations.of(context)!.nonRenseigne),
+                        _buildInfoRow(AppLocalizations.of(context)!.email, profile.email ?? AppLocalizations.of(context)!.nonRenseigne),
+                        _buildInfoRow(AppLocalizations.of(context)!.telephone, candidate?.phoneNumber ?? profile.phone ?? AppLocalizations.of(context)!.nonRenseigne),
+                        _buildInfoRow(AppLocalizations.of(context)!.regionDeResidence, candidate?.region ?? AppLocalizations.of(context)!.nonRenseignee),
                         _buildInfoRow(
-                          'Verres correcteurs',
-                          (candidate?.hasSpectaclesCorrection ?? false) ? 'OUI (Lunettes/Lentilles)' : 'NON',
+                          AppLocalizations.of(context)!.verresCorrecteurs,
+                          (candidate?.hasSpectaclesCorrection ?? false)
+                              ? AppLocalizations.of(context)!.ouiLunettesLentilles
+                              : AppLocalizations.of(context)!.non,
                         ),
                       ],
                     ),
@@ -307,54 +348,61 @@ class ProfileScreen extends ConsumerWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Row(
-                              children: [
-                                Icon(Icons.analytics_outlined, color: AppColors.mainBlue, size: 20),
-                                SizedBox(width: 8),
-                                Text(
-                                  'Synthèse des Évaluations IA',
-                                  style: TextStyle(
-                                    fontFamily: 'Poppins',
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.textMain,
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Icon(Icons.analytics_outlined, color: AppColors.mainBlue, size: 20),
+                                  SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(AppLocalizations.of(context)!.syntheseDesEvaluationsIa,
+                                      style: TextStyle(
+                                        fontFamily: 'Poppins',
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.textMain,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
+                            const SizedBox(width: 4),
                             if (hasFinishedTest)
                               TextButton.icon(
                                 onPressed: () => context.push('/certificat-medical'),
                                 icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
-                                label: const Text('Attestation', style: TextStyle(fontSize: 12)),
+                                label: Text(AppLocalizations.of(context)!.attestation, style: TextStyle(fontSize: 12)),
                               ),
                           ],
                         ),
                         const Divider(height: 20),
                         _buildClinicalMetricRow(
-                          'Acuité Visuelle OD (Droit)',
+                          AppLocalizations.of(context)!.acuiteVisuelleDroit,
                           session.letterTestsOD.isNotEmpty
                               ? '${session.scoreOD.toStringAsFixed(1)}/10'
-                              : 'Non évalué',
+                              : AppLocalizations.of(context)!.nonEvalue,
                           session.scoreOD >= 5,
                         ),
                         _buildClinicalMetricRow(
-                          'Acuité Visuelle OG (Gauche)',
+                          AppLocalizations.of(context)!.acuiteVisuelleGauche,
                           session.letterTestsOG.isNotEmpty
                               ? '${session.scoreOG.toStringAsFixed(1)}/10'
-                              : 'Non évalué',
+                              : AppLocalizations.of(context)!.nonEvalue,
                           session.scoreOG >= 5,
                         ),
                         _buildClinicalMetricRow(
-                          'Sensibilité Éblouissement',
+                          AppLocalizations.of(context)!.sensibiliteEblouissement,
                           session.glareAnswers.isNotEmpty
                               ? '${session.glareScore.toStringAsFixed(1)}/10'
-                              : 'Non évalué',
+                              : AppLocalizations.of(context)!.nonEvalue,
                           session.glareScore >= 6,
                         ),
                         _buildClinicalMetricRow(
-                          'Vision des Couleurs (Ishihara)',
-                          session.colorVisionResults.isNotEmpty ? 'Conforme' : 'Non évalué',
+                          AppLocalizations.of(context)!.visionCouleurs,
+                          session.colorVisionResults.isNotEmpty
+                              ? AppLocalizations.of(context)!.conforme
+                              : AppLocalizations.of(context)!.nonEvalue,
                           session.colorVisionResults.isNotEmpty,
                         ),
                       ],
@@ -366,7 +414,7 @@ class ProfileScreen extends ConsumerWidget {
                     children: [
                       Expanded(
                         child: CaredriveButton(
-                          label: 'Modifier le Profil',
+                          label: AppLocalizations.of(context)!.modifierLeProfil,
                           icon: Icons.edit_rounded,
                           variant: ButtonVariant.outline,
                           onPressed: () => context.push('/create-profile'),
@@ -375,7 +423,7 @@ class ProfileScreen extends ConsumerWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         child: CaredriveButton(
-                          label: 'Attestation IA',
+                          label: AppLocalizations.of(context)!.attestationIa,
                           icon: Icons.workspace_premium_rounded,
                           onPressed: () => context.push('/certificat-medical'),
                         ),
@@ -393,7 +441,7 @@ class ProfileScreen extends ConsumerWidget {
                         context.go('/onboarding');
                       },
                       icon: const Icon(Icons.logout_rounded, size: 20),
-                      label: const Text('Se déconnecter du compte'),
+                      label: Text(AppLocalizations.of(context)!.seDeconnecterDuCompte),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.error,
                         side: const BorderSide(color: AppColors.error, width: 1.2),
@@ -412,48 +460,53 @@ class ProfileScreen extends ConsumerWidget {
         ),
 
         if (isTourActive)
-          PageTutorialOverlay(
-            pageTitle: 'Tutoriel — Profil',
-            steps: [
-              TutorialStepInfo(
-                title: 'Identité Conducteur',
-                description:
-                    'Vos informations nominatives, permis et photo certifiée.',
-                icon: Icons.person_rounded,
-                targetAlignment: Alignment(0, -0.45),
-                targetHeightRatio: 0.35,
-              ),
-              TutorialStepInfo(
-                title: 'Dossier Médical IAM',
-                description:
-                    'Synthèse complète de vos tests et scores visuels archivés.',
-                icon: Icons.analytics_rounded,
-                targetAlignment: Alignment(0, 0.3),
-                targetHeightRatio: 0.3,
-              ),
-            ],
-            onComplete: () {
-              ref.read(guidedTourProvider.notifier).stopTour();
+          GuidedTourOverlay(
+            steps: _buildProfileSteps(context),
+            stageLabel: 'PROFIL',
+            nextPageButtonLabel: AppLocalizations.of(context)!.terminerLeGuideEtDemarrer,
+            onNextPage: () {
+              ref.read(guidedTourProvider.notifier).completeTour();
             },
-            onSkipAll: () {
-              ref.read(guidedTourProvider.notifier).stopTour();
+            onClose: () {
+              ref.read(guidedTourProvider.notifier).completeTour();
             },
           ),
       ],
     );
   }
 
-  String _professionLabel(Profession p) {
+  String _professionLabel(BuildContext context, Profession p) {
+    final l = AppLocalizations.of(context)!;
     switch (p) {
       case Profession.taxi:
-        return 'Chauffeur Taxi';
+        return l.chauffeurTaxi;
       case Profession.chauffeurBus:
-        return 'Chauffeur Bus';
+        return l.chauffeurBus;
       case Profession.camion:
-        return 'Chauffeur Poids Lourds';
+        return l.chauffeurCamion;
       case Profession.mototaxi:
-        return 'Conducteur Moto-Taxi';
+        return l.motoTaxi;
     }
+  }
+
+  List<TutorialStepInfo> _buildProfileSteps(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return [
+      TutorialStepInfo(
+        title: l.identiteEtStatutIam,
+        description: l.identiteEtStatutIamDesc,
+        icon: Icons.person_rounded,
+        targetAlignment: const Alignment(0, -0.45),
+        targetHeightRatio: 0.35,
+      ),
+      TutorialStepInfo(
+        title: l.dossierMedicalEtBilanClinique,
+        description: l.dossierMedicalEtBilanCliniqueDesc,
+        icon: Icons.analytics_rounded,
+        targetAlignment: const Alignment(0, 0.3),
+        targetHeightRatio: 0.3,
+      ),
+    ];
   }
 
   Widget _buildMetricTile(
@@ -504,17 +557,26 @@ class ProfileScreen extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+          Expanded(
+            flex: 4,
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            ),
           ),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textMain,
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 6,
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textMain,
+              ),
             ),
           ),
         ],
@@ -527,12 +589,17 @@ class ProfileScreen extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: 13, color: AppColors.textMain),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 13, color: AppColors.textMain),
+            ),
           ),
+          const SizedBox(width: 8),
           Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 isOk ? Icons.check_circle_rounded : Icons.info_outline_rounded,

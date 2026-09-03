@@ -1,10 +1,10 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/caredrive_button.dart';
 import '../providers/screening_context_provider.dart';
-
 class ScreenCalibrationScreen extends ConsumerStatefulWidget {
   const ScreenCalibrationScreen({super.key});
 
@@ -27,7 +27,7 @@ class _ScreenCalibrationScreenState extends ConsumerState<ScreenCalibrationScree
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Étalonnage Résolution Écran (PPI)'),
+        title: Text(AppLocalizations.of(context)!.etalonnageResolutionEcranPpi),
         backgroundColor: AppColors.primaryBlue,
         foregroundColor: Colors.white,
       ),
@@ -64,7 +64,7 @@ class _ScreenCalibrationScreenState extends ConsumerState<ScreenCalibrationScree
             Center(
               child: Column(
                 children: [
-                  const Text(
+                  Text(
                     'Règle Virtuelle d\'Étalonnage (Cible : 5 cm)',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
@@ -88,8 +88,7 @@ class _ScreenCalibrationScreenState extends ConsumerState<ScreenCalibrationScree
                           ),
                         ),
                         Center(
-                          child: Text(
-                            '5.0 cm',
+                          child: Text(AppLocalizations.of(context)!.t_50Cm,
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
@@ -156,11 +155,11 @@ class _ScreenCalibrationScreenState extends ConsumerState<ScreenCalibrationScree
             const SizedBox(height: 32),
 
             CaredriveButton(
-              label: 'Valider l\'Étalonnage et Continuer',
+              label: AppLocalizations.of(context)!.etalonnageEtContinuer,
               onPressed: () {
                 ref.read(screeningContextProvider.notifier).updatePpi(calculatedPpi);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('PPI étalonné avec succès : ${calculatedPpi.toStringAsFixed(1)}')),
+                  SnackBar(content: Text(AppLocalizations.of(context)!.ppiEtalonneSucces(calculatedPpi.toStringAsFixed(1)))),
                 );
                 context.pop();
               },

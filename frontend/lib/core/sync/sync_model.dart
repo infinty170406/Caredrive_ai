@@ -10,6 +10,7 @@ abstract class SyncModel implements SyncModelBackoff {
   final DateTime createdAt;
   final DateTime updatedAt;
   final bool isSynced;
+  @override
   final int syncAttempts;
   final String? lastSyncError;
 

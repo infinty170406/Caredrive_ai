@@ -1,3 +1,4 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 
@@ -9,58 +10,63 @@ class AuditLogsScreen extends StatefulWidget {
 }
 
 class _AuditLogsScreenState extends State<AuditLogsScreen> {
-  final List<Map<String, dynamic>> _mockLogs = [
-    {
-      'id': 'LOG-9021',
-      'timestamp': '2026-08-02 00:35:12',
-      'driverName': 'KOUAM Jean-Paul',
-      'cni': 'CE1209384',
-      'tiltAngle': 4.2,
-      'distanceVariance': 1.8,
-      'cheatWarnings': 0,
-      'lighting': 'NORMAL',
-      'status': 'CONFORME',
-    },
-    {
-      'id': 'LOG-9022',
-      'timestamp': '2026-08-02 00:28:44',
-      'driverName': 'MBALLA Therese',
-      'cni': 'LT9845120',
-      'tiltAngle': 16.8,
-      'distanceVariance': 7.4,
-      'cheatWarnings': 3,
-      'lighting': 'OVEREXPOSED',
-      'status': 'INTERFÉRENCE DÉTECTÉE',
-    },
-    {
-      'id': 'LOG-9023',
-      'timestamp': '2026-08-01 23:45:00',
-      'driverName': 'FOKOU Emmanuel',
-      'cni': 'OU4561239',
-      'tiltAngle': 2.1,
-      'distanceVariance': 0.9,
-      'cheatWarnings': 0,
-      'lighting': 'NORMAL',
-      'status': 'CONFORME',
-    },
-    {
-      'id': 'LOG-9024',
-      'timestamp': '2026-08-01 22:10:15',
-      'driverName': 'ABDOULAYE Oumarou',
-      'cni': 'NO7788991',
-      'tiltAngle': 18.2,
-      'distanceVariance': 12.0,
-      'cheatWarnings': 5,
-      'lighting': 'LOW',
-      'status': 'TEST SUSPENDU',
-    },
-  ];
+  List<Map<String, dynamic>> _getLogs(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return [
+      {
+        'id': 'LOG-9021',
+        'timestamp': '2026-08-02 00:35:12',
+        'driverName': 'KOUAM Jean-Paul',
+        'cni': 'CE1209384',
+        'tiltAngle': 4.2,
+        'distanceVariance': 1.8,
+        'cheatWarnings': 0,
+        'lighting': 'NORMAL',
+        'status': l10n.statutConforme,
+      },
+      {
+        'id': 'LOG-9022',
+        'timestamp': '2026-08-02 00:28:44',
+        'driverName': 'MBALLA Therese',
+        'cni': 'LT9845120',
+        'tiltAngle': 16.8,
+        'distanceVariance': 7.4,
+        'cheatWarnings': 3,
+        'lighting': 'OVEREXPOSED',
+        'status': l10n.interferenceDetecteeTitle,
+      },
+      {
+        'id': 'LOG-9023',
+        'timestamp': '2026-08-01 23:45:00',
+        'driverName': 'FOKOU Emmanuel',
+        'cni': 'OU4561239',
+        'tiltAngle': 2.1,
+        'distanceVariance': 0.9,
+        'cheatWarnings': 0,
+        'lighting': 'NORMAL',
+        'status': l10n.statutConforme,
+      },
+      {
+        'id': 'LOG-9024',
+        'timestamp': '2026-08-01 22:10:15',
+        'driverName': 'ABDOULAYE Oumarou',
+        'cni': 'NO7788991',
+        'tiltAngle': 18.2,
+        'distanceVariance': 12.0,
+        'cheatWarnings': 5,
+        'lighting': 'LOW',
+        'status': l10n.statutTestSuspendu,
+      },
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final mockLogs = _getLogs(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Logs d\'Audit IA & Anti-Triche (Loi 2024/017)'),
+        title: Text(l10n.auditLogsTitle),
         backgroundColor: AppColors.primaryBlue,
         foregroundColor: Colors.white,
       ),
@@ -73,9 +79,9 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _buildStatBox('Total Logs', '${_mockLogs.length}', Colors.blue.shade900),
-                _buildStatBox('Conformes', '2', Colors.green.shade800),
-                _buildStatBox('Alertes Triche', '2', Colors.amber.shade900),
+                _buildStatBox(l10n.totalLogs, '${mockLogs.length}', Colors.blue.shade900),
+                _buildStatBox(l10n.conformes, '2', Colors.green.shade800),
+                _buildStatBox(l10n.alertesTriche, '2', Colors.amber.shade900),
               ],
             ),
           ),
@@ -83,9 +89,9 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
           Expanded(
             child: ListView.builder(
               padding: const EdgeInsets.all(16),
-              itemCount: _mockLogs.length,
+              itemCount: mockLogs.length,
               itemBuilder: (context, index) {
-                final log = _mockLogs[index];
+                final log = mockLogs[index];
                 final isWarning = (log['cheatWarnings'] as int) > 0 || (log['tiltAngle'] as double) > 15.0;
 
                 return Card(
@@ -119,11 +125,11 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
                         padding: const EdgeInsets.all(16.0),
                         child: Column(
                           children: [
-                            _buildDetailRow('Angle d\'inclinaison tête (PnP)', '${log['tiltAngle']}° ${log['tiltAngle'] > 15 ? "(> 15° Seuil Rejet)" : ""}'),
-                            _buildDetailRow('Variance distance face-écran', '${log['distanceVariance']} cm'),
-                            _buildDetailRow('Alertes regard hors-champ (Gaze)', '${log['cheatWarnings']} avertissement(s)'),
-                            _buildDetailRow('Luminosité ambiante', '${log['lighting']}'),
-                            _buildDetailRow('Statut de conformité', '${log['status']}'),
+                            _buildDetailRow(l10n.inclinaisonTetePnp, '${log['tiltAngle']}° ${log['tiltAngle'] > 15 ? "(> 15° Seuil Rejet)" : ""}'),
+                            _buildDetailRow(l10n.varianceDistanceFaceEcran, '${log['distanceVariance']} cm'),
+                            _buildDetailRow(l10n.alertesRegardGaze, l10n.avertissementsCount(log['cheatWarnings'])),
+                            _buildDetailRow(l10n.luminositeAmbianteLabel, '${log['lighting']}'),
+                            _buildDetailRow(l10n.statutDeConformiteLabel, '${log['status']}'),
                           ],
                         ),
                       ),

@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'driver_candidate.dart';
 import 'test_entities.dart';
 
@@ -116,7 +115,7 @@ class GlareTrialResult {
     required this.timestamp,
     this.testStartTime,
     this.testEndTime,
-  })  : exposureDurationMs = exposureDurationMs ?? flashDurationMs,
+  })  : exposureDurationMs = exposureDurationMs ?? 70000.0,
         recoveryTimeMs = recoveryTimeMs ?? (recoveryTimeSeconds * 1000.0);
 }
 

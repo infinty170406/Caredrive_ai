@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../constants/app_colors.dart';
-import '../services/guided_tour_provider.dart';
+
+import '../../features/vision_test/presentation/widgets/test_selection_dialog.dart';
+
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 
 class ModernBottomNav extends ConsumerWidget {
   final int currentIndex;
@@ -16,23 +19,22 @@ class ModernBottomNav extends ConsumerWidget {
     if (index == currentIndex) return;
     switch (index) {
       case 0:
-        ref.read(guidedTourProvider.notifier).triggerStage(TourStage.dashboard);
         context.go('/dashboard');
         break;
       case 1:
-        ref.read(guidedTourProvider.notifier).triggerStage(TourStage.consent);
-        context.push('/consentement');
+        TestSelectionDialog.show(
+          context,
+          onSelectNormalTest: () => context.push('/consentement'),
+          onSelectFatigueTest: () => context.push('/test-fatigue'),
+        );
         break;
       case 2:
-        ref.read(guidedTourProvider.notifier).triggerStage(TourStage.history);
         context.push('/historique-conducteurs');
         break;
       case 3:
-        ref.read(guidedTourProvider.notifier).triggerStage(TourStage.certificate);
         context.push('/certificat-medical');
         break;
       case 4:
-        ref.read(guidedTourProvider.notifier).triggerStage(TourStage.profile);
         context.push('/profile');
         break;
     }
@@ -40,6 +42,7 @@ class ModernBottomNav extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
@@ -58,11 +61,11 @@ class ModernBottomNav extends ConsumerWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _buildNavItem(context, ref, 0, Icons.grid_view_rounded, 'Accueil'),
-              _buildNavItem(context, ref, 1, Icons.remove_red_eye_rounded, 'Tests'),
-              _buildNavItem(context, ref, 2, Icons.history_rounded, 'Historique'),
-              _buildNavItem(context, ref, 3, Icons.workspace_premium_rounded, 'Certificat'),
-              _buildNavItem(context, ref, 4, Icons.person_outline_rounded, 'Profil'),
+              _buildNavItem(context, ref, 0, Icons.grid_view_rounded, l10n.navAccueil),
+              _buildNavItem(context, ref, 1, Icons.remove_red_eye_rounded, l10n.navExamen),
+              _buildNavItem(context, ref, 2, Icons.history_rounded, l10n.navHistorique),
+              _buildNavItem(context, ref, 3, Icons.workspace_premium_rounded, l10n.navCertificat),
+              _buildNavItem(context, ref, 4, Icons.person_outline_rounded, l10n.navProfil),
             ],
           ),
         ),

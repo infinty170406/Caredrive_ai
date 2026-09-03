@@ -1,3 +1,4 @@
+import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,7 +7,6 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/voice_alert.dart';
 import '../../domain/entities/test_entities.dart';
 import '../providers/test_session_provider.dart';
-
 /// Test de discrimination chromatique — feux tricolores (rouge / vert / ambre).
 ///
 /// Normes : « Discrimination des feux tricolores (rouge, vert, ambre) »
@@ -31,7 +31,7 @@ class _ColorVisionTestScreenState extends ConsumerState<ColorVisionTestScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      VoiceAlert.speak('Test de vision des couleurs. Quelle est la couleur du signal lumineux affiché ?');
+      VoiceAlert.speak(AppLocalizations.of(context)!.testVisionCouleursConsigne, languageCode: Localizations.localeOf(context).languageCode);
     });
   }
 
@@ -80,7 +80,7 @@ class _ColorVisionTestScreenState extends ConsumerState<ColorVisionTestScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Vision des couleurs',
+        title: Text(AppLocalizations.of(context)!.visionDesCouleurs,
             style: TextStyle(fontWeight: FontWeight.bold)),
         centerTitle: true,
         leading: IconButton(
@@ -102,8 +102,7 @@ class _ColorVisionTestScreenState extends ConsumerState<ColorVisionTestScreen> {
                         ),
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    'Quelle couleur voyez-vous ?',
+                  Text(AppLocalizations.of(context)!.quelleCouleurVoyezVous,
                     style: Theme.of(context).textTheme.headlineMedium,
                   ),
                 ],
