@@ -1,0 +1,16 @@
+# Maven build output
+**/target/
+**/bin/
+.settings/
+.classpath
+.project
+
+# IDEs
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# OS / Temp
+.DS_Store
+*.log

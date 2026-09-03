@@ -32,8 +32,8 @@ class MedicalRulesEngineTest {
         MedicalRulesEngine.MedicalVerdictResult result = engine.evaluateRegulatoryRules(
                 "C",
                 true,
+                new BigDecimal("0.7"),
                 new BigDecimal("0.5"),
-                new BigDecimal("0.4"),
                 new BigDecimal("15.0"),
                 null
         );

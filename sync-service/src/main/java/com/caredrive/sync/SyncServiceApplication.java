@@ -8,8 +8,8 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 
 @SpringBootApplication
 @ComponentScan(basePackages = {"com.caredrive.sync", "com.caredrive.common"})
-@EnableJpaRepositories(basePackages = "com.caredrive.sync.infrastructure.persistence.repository")
-@EntityScan(basePackages = "com.caredrive.sync.infrastructure.persistence.entity")
+@EnableJpaRepositories(basePackages = "com.caredrive.sync.domain.repository")
+@EntityScan(basePackages = "com.caredrive.sync.domain.model")
 public class SyncServiceApplication {
     public static void main(String[] args) {
         SpringApplication.run(SyncServiceApplication.class, args);

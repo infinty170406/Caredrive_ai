@@ -6,12 +6,12 @@ WORKDIR /app
 COPY pom.xml .
 COPY . .
 
-ARG SERVICE_NAME=identity-service
+ARG SERVICE_NAME=driver-service
 RUN mvn clean package -DskipTests -pl ${SERVICE_NAME} -am
 
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
-ARG SERVICE_NAME=identity-service
+ARG SERVICE_NAME=driver-service
 COPY --from=builder /app/${SERVICE_NAME}/target/*.jar app.jar
 
 ENV PORT=8080
