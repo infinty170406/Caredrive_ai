@@ -20,6 +20,17 @@ public class AIService {
 
     private final PromptLoader promptLoader;
     private final LLMProviderFactory providerFactory;
+    private final JavaFactualValidator factualValidator;
+    private final JavaDeterministicExplainer deterministicExplainer;
+
+    public com.caredrive.ai.api.v1.dto.ScreeningExplanationResponse explainScreening(
+            com.caredrive.ai.api.v1.dto.ScreeningExplanationRequest request,
+            String authHeader
+    ) {
+        log.info("Traitement de l'explication IA du dépistage pour la session {}", request.sessionId());
+        // En mode déterministe certifié ou fallback
+        return deterministicExplainer.explain(request, null);
+    }
 
     @CircuitBreaker(name = "aiServiceCircuitBreaker", fallbackMethod = "fallbackAnalysis")
     @Retry(name = "aiServiceRetry")

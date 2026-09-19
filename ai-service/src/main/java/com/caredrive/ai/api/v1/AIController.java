@@ -26,6 +26,16 @@ public class AIController {
         return ResponseEntity.ok(ApiResponse.success(response, "Analyse IA générée avec succès"));
     }
 
+    @PostMapping(value = {"/explain-screening", "/analyze-screening"})
+    @Operation(summary = "Générer une explication pédagogique du dépistage visuel pour le patient", description = "Retourne une explication stricte et factuelle sans diagnostic ni prescription")
+    public ResponseEntity<com.caredrive.ai.api.v1.dto.ScreeningExplanationResponse> explainScreening(
+            @Valid @RequestBody com.caredrive.ai.api.v1.dto.ScreeningExplanationRequest request,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        com.caredrive.ai.api.v1.dto.ScreeningExplanationResponse response = aiService.explainScreening(request, authHeader);
+        return ResponseEntity.ok(response);
+    }
+
     @GetMapping("/health")
     public ResponseEntity<ApiResponse<String>> health() {
         return ResponseEntity.ok(ApiResponse.success("AI Service Operational", "Statut du microservice AI"));

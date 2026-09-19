@@ -1,7 +1,6 @@
 package com.caredrive.ai.config;
 
 import com.caredrive.common.filter.CorrelationIdFilter;
-import com.caredrive.common.security.KeycloakJwtAuthenticationConverter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

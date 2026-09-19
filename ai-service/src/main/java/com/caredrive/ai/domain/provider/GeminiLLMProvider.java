@@ -16,7 +16,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class GeminiLLMProvider implements LLMProvider {
 
-    @Value("${caredrive.ai.gemini.api-key:AQ.Ab8RN6IcPviidNT57KNmJTMPUY31BG6F31Y4-xYwcqMj22Sd1Q}")
+    @Value("${caredrive.ai.gemini.api-key:${GEMINI_API_KEY:}}")
     private String apiKey;
 
     @Value("${caredrive.ai.gemini.model:gemini-2.5-flash}")
