@@ -1,20 +1,18 @@
-# Multi-stage Dockerfile pour héberger les microservices CareDrive-AI sur Render (Dossier backend)
+# Monolithic backend Dockerfile for CareDrive
 FROM maven:3.9.6-eclipse-temurin-17 AS builder
 WORKDIR /app
 
-# Copie des fichiers pom.xml et code source backend
-COPY pom.xml .
-COPY . .
-
-ARG SERVICE_NAME=driver-service
-RUN mvn clean package -DskipTests -pl ${SERVICE_NAME} -am
+COPY pom.xml ./
+COPY src ./src
+RUN mvn clean package -DskipTests
 
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
-ARG SERVICE_NAME=driver-service
-COPY --from=builder /app/${SERVICE_NAME}/target/*.jar app.jar
+COPY --from=builder /app/target/*.jar app.jar
 
 ENV PORT=8080
 EXPOSE 8080
 
-CMD ["sh", "-c", "java -Dserver.port=$PORT -jar app.jar"]
+# Ensure the app binds to all interfaces and uses the PORT provided by the platform
+# Render provides the PORT environment variable at runtime.
+CMD ["sh", "-c", "java -Dserver.port=$PORT -Dserver.address=0.0.0.0 -jar app.jar"]

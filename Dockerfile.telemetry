@@ -1,6 +1,0 @@
-FROM eclipse-temurin:17-jre-alpine
-WORKDIR /app
-COPY telemetry-service/target/*.jar app.jar
-ENV PORT=10000
-EXPOSE 10000
-CMD ["sh", "-c", "java -XX:+TieredCompilation -XX:TieredStopAtLevel=1 -Xms128m -Xmx320m -Djava.security.egd=file:/dev/./urandom -Dserver.port=$PORT -jar app.jar"]
