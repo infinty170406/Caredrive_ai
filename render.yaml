@@ -14,3 +14,6 @@ services:
         value: -Xms256m -Xmx512m
       - key: PORT
         value: "8080"
+      - key: GROQ_API_KEY
+        sync: false
+
