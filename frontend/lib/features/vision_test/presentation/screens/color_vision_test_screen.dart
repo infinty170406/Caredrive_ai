@@ -81,7 +81,7 @@ class _ColorVisionTestScreenState extends ConsumerState<ColorVisionTestScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Text(AppLocalizations.of(context)!.visionDesCouleurs,
-            style: TextStyle(fontWeight: FontWeight.bold)),
+            style: const TextStyle(fontWeight: FontWeight.bold)),
         centerTitle: true,
         leading: IconButton(
           icon: const Icon(Icons.close),
@@ -96,7 +96,7 @@ class _ColorVisionTestScreenState extends ConsumerState<ColorVisionTestScreen> {
               child: Column(
                 children: [
                   Text(
-                    'Essai ${_index + 1}/3',
+                    AppLocalizations.of(context)!.essaiNumber(_index + 1, 3),
                     style: Theme.of(context).textTheme.labelLarge?.copyWith(
                           color: AppColors.onSurfaceVariant,
                         ),

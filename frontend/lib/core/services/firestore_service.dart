@@ -5,6 +5,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../features/profile/domain/entities/user_profile.dart';
 import '../../features/vision_test/domain/entities/driver_candidate.dart';
+import '../../features/vision_test/domain/entities/test_entities.dart';
+import '../../features/vision_test/domain/services/scoring_engine.dart';
 
 class FirestoreService {
   static final FirestoreService _instance = FirestoreService._internal();
@@ -12,6 +14,7 @@ class FirestoreService {
   FirestoreService._internal();
 
   FirebaseFirestore get _db => FirebaseFirestore.instance;
+  FirebaseAuth get _auth => FirebaseAuth.instance;
 
   /// Invalide les caches de session
   static void resetResolvedUid() {}
@@ -233,7 +236,8 @@ class FirestoreService {
           .doc(effectiveUid)
           .collection('driver_profile')
           .doc('default')
-          .get();
+          .get()
+          .timeout(const Duration(seconds: 5));
 
       if (docSnap.exists && docSnap.data() != null) {
         final data = docSnap.data()!;
@@ -244,5 +248,160 @@ class FirestoreService {
       debugPrint('FIRESTORE_LOG: Erreur lors de la lecture du profil conducteur `users/$uid/driver_profile`: $e');
     }
     return null;
+  }
+
+  /// Sauvegarde complète d'une session de dépistage visuel et du rapport IA dans Firebase Firestore
+  Future<void> saveScreeningSession({
+    required String sessionId,
+    required DriverCandidate candidate,
+    required TestSession session,
+    required AptitudeVerdict verdict,
+    String? userEmail,
+    Map<String, dynamic>? aiReportData,
+  }) async {
+    try {
+      final uid = currentUid;
+      final effectiveEmail = (userEmail != null && userEmail.isNotEmpty)
+          ? userEmail
+          : (_auth.currentUser?.email ?? '');
+
+      final sessionRef = _db.collection('screenings').doc(sessionId);
+
+      final data = <String, dynamic>{
+        'id': sessionId,
+        'uid': uid,
+        'userEmail': effectiveEmail,
+        'candidateName': candidate.fullName.isNotEmpty ? candidate.fullName : 'Candidat',
+        'licenseClass': candidate.licenseClassTargeted.code,
+        'candidate': candidate.toJson(),
+        'scoreOD': session.scoreOD,
+        'scoreOG': session.scoreOG,
+        'overallScore': session.overallScore,
+        'aptitudeStatus': verdict.status.name,
+        'statusLabel': verdict.statusLabel(),
+        'cheatWarningsTriggered': session.cheatWarningsTriggered,
+        'glareScore': session.glareScore,
+        'colorVisionCorrect': session.colorVisionCorrectCount,
+        'meanRecoveryTimeSeconds': session.meanRecoveryTimeSeconds,
+        'createdAt': FieldValue.serverTimestamp(),
+        'sessionData': {
+          'letterSequenceOD': session.letterSequenceOD,
+          'letterSequenceOG': session.letterSequenceOG,
+          'letterTestsOD': session.letterTestsOD.map((e) => e.toJson()).toList(),
+          'letterTestsOG': session.letterTestsOG.map((e) => e.toJson()).toList(),
+          'colorVisionResults': session.colorVisionResults.map((e) => e.toJson()).toList(),
+        },
+        'verdictData': {
+          'status': verdict.status.name,
+          'needsCorrection': verdict.needsCorrection,
+          'items': verdict.items.map((i) => i.toJson()).toList(),
+        },
+      };
+
+      if (aiReportData != null) {
+        data['aiReport'] = aiReportData;
+      }
+
+      await sessionRef.set(data, SetOptions(merge: true));
+
+      if (uid != 'guest_user' && uid.isNotEmpty) {
+        await _db
+            .collection('users')
+            .doc(uid)
+            .collection('screenings')
+            .doc(sessionId)
+            .set(data, SetOptions(merge: true));
+      }
+      debugPrint('FIRESTORE_LOG: Session de dépistage `$sessionId` synchronisée dans Firebase Firestore');
+    } catch (e) {
+      debugPrint('FIRESTORE_LOG: Erreur lors de l\'enregistrement de la session dans Firestore: $e');
+    }
+  }
+
+  /// Récupère une session de dépistage par son ID depuis Firestore
+  Future<Map<String, dynamic>?> getScreeningSession(String sessionId) async {
+    try {
+      final docSnap = await _db.collection('screenings').doc(sessionId).get();
+      if (docSnap.exists) {
+        return docSnap.data();
+      }
+    } catch (e) {
+      debugPrint('FIRESTORE_LOG: Erreur lors de la lecture de la session `$sessionId`: $e');
+    }
+    return null;
+  }
+
+  /// Récupère l'historique des dépistages visuels enregistrés dans Firestore
+  Future<List<Map<String, dynamic>>> getScreeningsHistory({String? uid, String? email}) async {
+    final Map<String, Map<String, dynamic>> resultsMap = {};
+    try {
+      final targetUid = uid ?? currentUid;
+      final effectiveEmail = email ?? _auth.currentUser?.email;
+
+      // 1. Requête par UID dans la collection générale screenings
+      if (targetUid.isNotEmpty && targetUid != 'guest_user') {
+        try {
+          final snap1 = await _db
+              .collection('screenings')
+              .where('uid', isEqualTo: targetUid)
+              .get();
+          for (final doc in snap1.docs) {
+            final data = doc.data();
+            final docId = data['id'] as String? ?? doc.id;
+            resultsMap[docId] = data;
+          }
+        } catch (e) {
+          debugPrint('FIRESTORE_LOG: Note query screenings par UID: $e');
+        }
+
+        // 2. Requête dans la sous-collection users/{uid}/screenings
+        try {
+          final snap2 = await _db
+              .collection('users')
+              .doc(targetUid)
+              .collection('screenings')
+              .get();
+          for (final doc in snap2.docs) {
+            final data = doc.data();
+            final docId = data['id'] as String? ?? doc.id;
+            resultsMap[docId] = data;
+          }
+        } catch (e) {
+          debugPrint('FIRESTORE_LOG: Note query sous-collection screenings: $e');
+        }
+      }
+
+      // 3. Requête par e-mail si disponible
+      if (effectiveEmail != null && effectiveEmail.isNotEmpty) {
+        try {
+          final snap3 = await _db
+              .collection('screenings')
+              .where('userEmail', isEqualTo: effectiveEmail)
+              .get();
+          for (final doc in snap3.docs) {
+            final data = doc.data();
+            final docId = data['id'] as String? ?? doc.id;
+            resultsMap[docId] = data;
+          }
+        } catch (e) {
+          debugPrint('FIRESTORE_LOG: Note query screenings par userEmail: $e');
+        }
+      }
+
+      final list = resultsMap.values.toList();
+      list.sort((a, b) {
+        final tA = a['createdAt'];
+        final tB = b['createdAt'];
+        if (tA is Timestamp && tB is Timestamp) {
+          return tB.compareTo(tA);
+        }
+        return 0;
+      });
+      debugPrint('FIRESTORE_LOG: ${list.length} sessions récupérées depuis Firestore');
+      return list;
+    } catch (e) {
+      debugPrint('FIRESTORE_LOG: Erreur lors de la récupération de l\'historique: $e');
+    }
+    return resultsMap.values.toList();
   }
 }

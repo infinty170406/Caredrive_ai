@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'dart:io';
 import 'dart:math';
@@ -13,6 +14,7 @@ import '../../../../core/services/firebase_auth_service.dart';
 import '../../../../core/services/firestore_service.dart';
 import '../../../profile/domain/entities/user_profile.dart';
 import '../../../vision_test/presentation/providers/test_session_provider.dart';
+import '../../../vision_test/presentation/providers/test_history_provider.dart';
 import '../providers/profile_provider.dart';
 
 class CreateProfileScreen extends ConsumerStatefulWidget {
@@ -38,6 +40,7 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
   // 1: Infos & Mot de Passe, 2: Vérification OTP E-mail
   int _currentStep = 1;
   bool _isSendingEmail = false;
+  bool _isSaving = false;
   bool _isVerifyingOtp = false;
   bool _obscurePassword = true;
   String? _generatedOtp;
@@ -51,7 +54,8 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
       if (mounted) setState(() {});
     });
 
-    final profile = ref.read(userProfileProvider);
+    final profileState = ref.read(userProfileProvider);
+    final profile = profileState.profile;
     if (profile != null) {
       _nameController.text = profile.name;
       if (profile.birthDate != null) {
@@ -127,6 +131,98 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
       }
     }
     return DateTime.tryParse(value);
+  }
+
+  /// Modification directe du profil sans exigence d'OTP pour un utilisateur existant
+  Future<void> _handleDirectProfileUpdate() async {
+    final name = _nameController.text.trim();
+    final birthText = _birthDateController.text.trim();
+    final email = _emailController.text.trim();
+
+    if (name.isEmpty) {
+      setState(() => _errorMessage = AppLocalizations.of(context)!.veuillezSaisirVotreNomComplet);
+      return;
+    }
+
+    if (birthText.isEmpty) {
+      setState(() => _errorMessage = AppLocalizations.of(context)!.veuillezSelectionnerVotreDateDeNaissance);
+      return;
+    }
+
+    final birthDate = _selectedBirthDate ?? _parseBirthDate(birthText);
+    if (birthDate == null) {
+      setState(() => _errorMessage = AppLocalizations.of(context)!.veuillezIndiquerUneDateDeNaissanceValide);
+      return;
+    }
+
+    if (_selectedGender == null) {
+      setState(() => _errorMessage = AppLocalizations.of(context)!.veuillezSelectionnerVotreSexe);
+      return;
+    }
+
+    if (_selectedProfession == null) {
+      setState(() => _errorMessage = AppLocalizations.of(context)!.veuillezChoisirVotreProfession);
+      return;
+    }
+
+    setState(() {
+      _isSaving = true;
+      _errorMessage = null;
+      _statusMessage = null;
+    });
+
+    int calculatedAge = 30;
+    final now = DateTime.now();
+    calculatedAge = now.year - birthDate.year;
+    if (now.month < birthDate.month || (now.month == birthDate.month && now.day < birthDate.day)) {
+      calculatedAge--;
+    }
+    calculatedAge = calculatedAge.clamp(16, 120);
+
+    final uid = FirebaseAuthService().auth.currentUser?.uid ?? FirestoreService.hashEmail(email);
+
+    try {
+      await FirestoreService().saveOrUpdateUserProfile(
+        uid: uid,
+        email: email,
+        displayName: name,
+        age: calculatedAge,
+        birthDate: birthDate,
+        gender: _selectedGender?.name,
+        profession: _selectedProfession?.name,
+        photoUrl: _photoFile?.path,
+        authProvider: 'email_password',
+      );
+    } catch (e) {
+      debugPrint('FIRESTORE_LOG: Erreur écriture Firestore: $e');
+    }
+
+    final updatedProfile = UserProfile(
+      name: name,
+      age: calculatedAge,
+      birthDate: birthDate,
+      gender: _selectedGender!,
+      profession: _selectedProfession!,
+      photoUrl: _photoFile?.path,
+      email: email.isNotEmpty ? email : ref.read(userProfileProvider).profile?.email,
+    );
+
+    ref.read(userProfileProvider.notifier).setProfile(updatedProfile);
+
+    if (mounted) {
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Profil mis à jour avec succès !'),
+          backgroundColor: AppColors.mainGreen,
+        ),
+      );
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/profile');
+      }
+    }
   }
 
   /// ÉTAPE 1 -> ÉTAPE 2 : Validation des infos et mot de passe + envoi du code OTP par E-mail
@@ -310,6 +406,12 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
 
       ref.read(userProfileProvider.notifier).setProfile(profile);
       ref.read(testSessionProvider.notifier).resetSession();
+      unawaited(
+        ref.read(testHistoryProvider.notifier).loadFromFirestore(
+          uid: uid,
+          email: email,
+        ),
+      );
 
       if (mounted) {
         setState(() => _isVerifyingOtp = false);
@@ -337,6 +439,7 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isEditMode = ref.watch(userProfileProvider).profile != null;
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: AppBar(
@@ -358,7 +461,9 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
           },
         ),
         title: Text(
-          _currentStep == 1 ? l10n.creationDuProfilTitle : l10n.verificationEMailRequise,
+          isEditMode
+              ? l10n.modifierLeProfil
+              : (_currentStep == 1 ? l10n.creationDuProfilTitle : l10n.verificationEMailRequise),
           style: const TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w600,
@@ -373,7 +478,7 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
           child: Column(
             children: [
               const SizedBox(height: 16),
-              _buildStepProgressHeader(),
+              if (!isEditMode) _buildStepProgressHeader(),
 
               if (_errorMessage != null) ...[
                 Container(
@@ -496,6 +601,7 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
 
   /// ÉTAPE 1 : Profil + Mot de Passe Sécurisé
   Widget _buildStep1ProfileForm() {
+    final isEditMode = ref.watch(userProfileProvider).profile != null;
     final l10n = AppLocalizations.of(context)!;
     final initials = _nameController.text.isNotEmpty
         ? _nameController.text
@@ -559,24 +665,26 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
         ),
         const SizedBox(height: 16),
 
-        _buildInputField(
-          label: l10n.motDePasseLabel,
-          controller: _passwordController,
-          hint: '••••••••',
-          obscureText: _obscurePassword,
-          suffixIcon: IconButton(
-            icon: Icon(
-              _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-              color: AppColors.onSurfaceVariant,
-              size: 20,
+        if (!isEditMode) ...[
+          _buildInputField(
+            label: l10n.motDePasseLabel,
+            controller: _passwordController,
+            hint: '••••••••',
+            obscureText: _obscurePassword,
+            suffixIcon: IconButton(
+              icon: Icon(
+                _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                color: AppColors.onSurfaceVariant,
+                size: 20,
+              ),
+              onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
             ),
-            onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
           ),
-        ),
-        const SizedBox(height: 10),
+          const SizedBox(height: 10),
 
-        _buildPasswordRequirements(),
-        const SizedBox(height: 16),
+          _buildPasswordRequirements(),
+          const SizedBox(height: 16),
+        ],
 
         TextFormField(
           controller: _birthDateController,
@@ -636,11 +744,11 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
         const SizedBox(height: 24),
 
         CaredriveButton(
-          label: l10n.envoyerLeCodeDeVerification,
-          icon: Icons.arrow_forward_rounded,
-          isLoading: _isSendingEmail,
+          label: isEditMode ? 'Enregistrer les modifications' : l10n.envoyerLeCodeDeVerification,
+          icon: isEditMode ? Icons.check_circle_outline_rounded : Icons.arrow_forward_rounded,
+          isLoading: isEditMode ? _isSaving : _isSendingEmail,
           variant: ButtonVariant.rounded,
-          onPressed: _handleNextStep,
+          onPressed: isEditMode ? _handleDirectProfileUpdate : _handleNextStep,
         ),
       ],
     );

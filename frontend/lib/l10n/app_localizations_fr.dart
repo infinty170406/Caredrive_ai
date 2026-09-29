@@ -247,6 +247,54 @@ class AppLocalizationsFr extends AppLocalizations {
   String get ouiJeVois => 'Oui, je vois';
 
   @override
+  String get jeVois => 'JE VOIS';
+
+  @override
+  String get fiabiliteSuffisante => 'Fiabilité suffisante';
+
+  @override
+  String get fiabilitePrudence => 'Fiabilité à interpréter avec prudence';
+
+  @override
+  String get testARefaire => 'Test à refaire';
+
+  @override
+  String get resultatVisuel => 'Résultat visuel';
+
+  @override
+  String get fiabiliteDuTest => 'Fiabilité du test';
+
+  @override
+  String get directionHaut => 'HAUT';
+
+  @override
+  String get directionBas => 'BAS';
+
+  @override
+  String get directionGauche => 'GAUCHE';
+
+  @override
+  String get directionDroite => 'DROITE';
+
+  @override
+  String get indiquezOrientationE => 'Indiquez l\'orientation du E :';
+
+  @override
+  String get testOeilDroitTermine => 'Test de l\'œil droit terminé';
+
+  @override
+  String get transitionConsigneOeilGauche =>
+      'Maintenant, couvrez l\'œil droit et découvrez l\'œil gauche.';
+
+  @override
+  String get jeSuisPretOeilGauche => 'Je suis prêt — Démarrer l\'œil gauche';
+
+  @override
+  String scoreOeilDroitEnregistre(int score) {
+    return 'Score Œil Droit : $score / 30 (enregistré)';
+  }
+
+  @override
   String get continuerAvecGoogle => 'Continuer avec Google';
 
   @override
@@ -2864,5 +2912,33 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String erreurLorsDuTelechargement(String error) {
     return 'Erreur lors du téléchargement : $error';
+  }
+
+  @override
+  String get positionDeFixation => 'Position de fixation';
+
+  @override
+  String get fixezLaCroixRougeCoinEcran =>
+      'Fixez la croix rouge qui va apparaître dans le coin d\'écran.';
+
+  @override
+  String get epreuveAcuiteVisuelleIa => 'Épreuve d\'Acuité Visuelle IA';
+
+  @override
+  String testAcuiteFormat(String eye) {
+    return 'Test Acuité : $eye';
+  }
+
+  @override
+  String get prononcezLaLettreAHauteVoix => 'Prononcez la lettre à haute voix';
+
+  @override
+  String reculezJusquaCm(String dist) {
+    return 'Reculez jusqu\'à $dist cm';
+  }
+
+  @override
+  String expositionEblouissementFormat(String time) {
+    return 'Exposition Éblouissement — $time';
   }
 }

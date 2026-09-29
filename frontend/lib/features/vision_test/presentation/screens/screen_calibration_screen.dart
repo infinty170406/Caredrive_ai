@@ -64,7 +64,7 @@ class _ScreenCalibrationScreenState extends ConsumerState<ScreenCalibrationScree
             Center(
               child: Column(
                 children: [
-                  Text(
+                  const Text(
                     'Règle Virtuelle d\'Étalonnage (Cible : 5 cm)',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),

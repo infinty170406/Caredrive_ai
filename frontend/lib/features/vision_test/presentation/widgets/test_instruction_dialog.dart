@@ -115,7 +115,7 @@ class TestInstructionDialog extends StatelessWidget {
                     onStart();
                   },
                   child: Text(AppLocalizations.of(context)!.comprisCommencerLeTest,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
                     ),

@@ -22,6 +22,26 @@ enum ReliabilityLevel {
   }
 }
 
+/// Statut clinique d'exploitabilité du test du champ visuel (dissociation résultat visuel / fiabilité).
+enum VisualFieldReliabilityStatus {
+  reliable,
+  caution,
+  unreliableToRetest;
+
+  String get label {
+    switch (this) {
+      case VisualFieldReliabilityStatus.reliable:
+        return 'Fiabilité suffisante';
+      case VisualFieldReliabilityStatus.caution:
+        return 'Fiabilité à interpréter avec prudence';
+      case VisualFieldReliabilityStatus.unreliableToRetest:
+        return 'Test à refaire';
+    }
+  }
+
+  bool get isReliable => this != VisualFieldReliabilityStatus.unreliableToRetest;
+}
+
 /// Statistique complète des temps de réaction (en ms).
 class ReactionTimeMetrics {
   final double meanMs;
@@ -65,6 +85,8 @@ class VisualFieldGridPoint {
   final double? reactionTimeMs;
   final bool isFalsePositiveCheck;
   final bool isFalseNegativeCheck;
+  final bool isRepeat;
+  final String? originalPointId;
   final DateTime timestamp;
 
   const VisualFieldGridPoint({
@@ -79,6 +101,8 @@ class VisualFieldGridPoint {
     this.reactionTimeMs,
     this.isFalsePositiveCheck = false,
     this.isFalseNegativeCheck = false,
+    this.isRepeat = false,
+    this.originalPointId,
     required this.timestamp,
   });
 }

@@ -4,18 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/guided_tour_provider.dart';
-import '../../../../core/widgets/caredrive_button.dart';
 import '../../../../core/widgets/interactive_app_tutorial_overlay.dart';
 import '../../../../core/widgets/modern_bottom_nav.dart';
-import '../../../profile/domain/entities/user_profile.dart';
-import '../../../profile/presentation/providers/profile_provider.dart';
 import '../providers/screening_verdict_provider.dart';
 import '../providers/test_session_provider.dart';
 import '../providers/fatigue_provider.dart';
 import '../../domain/entities/driver_candidate.dart';
 import '../../domain/entities/test_entities.dart';
 import '../../domain/services/scoring_engine.dart';
-import '../../data/pdf/vision_report_generator.dart';
 class MedicalCertificateScreen extends ConsumerStatefulWidget {
   const MedicalCertificateScreen({super.key});
 
@@ -63,7 +59,6 @@ class _MedicalCertificateScreenState
     final verdictState = ref.watch(screeningVerdictProvider);
     final sessionState = ref.watch(testSessionProvider);
     final fatigueState = ref.watch(fatigueProvider);
-    final profile = ref.watch(userProfileProvider);
     final tourStage = ref.watch(guidedTourProvider);
     final isTourActive = tourStage == GuidedTourStage.certificates;
 
@@ -77,20 +72,54 @@ class _MedicalCertificateScreenState
     final isApte = hasFinishedTest && status == AptitudeStatus.apte;
     final isConditionnel = hasFinishedTest && status == AptitudeStatus.conditionnel;
 
-    final candidate = ref.watch(candidateProvider) ??
-        DriverCandidate(
-          id: 'CD-NEW',
-          nationalId: 'Non renseigné',
-          firstName: '',
-          lastName: profile?.name ?? 'Conducteur',
-          birthDate: DateTime(2000, 1, 1),
-          gender: profile?.gender == Gender.homme ? 'M' : 'F',
-          phoneNumber: profile?.phone ?? 'Non renseigné',
-          region: 'Non renseignée',
-          drivingLicenseNumber: 'En attente',
-          licenseClassTargeted: LicenseClass.b,
-          hasSpectaclesCorrection: false,
-        );
+    final candidate = ref.watch(candidateProvider);
+    if (candidate == null) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          title: Text(AppLocalizations.of(context)!.attestationsCertificats,
+              style: const TextStyle(fontWeight: FontWeight.bold)),
+          centerTitle: true,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_ios_new_rounded),
+            onPressed: () => context.canPop() ? context.pop() : context.go('/dashboard'),
+          ),
+        ),
+        bottomNavigationBar: const ModernBottomNav(currentIndex: 3),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.person_off_rounded, size: 64, color: AppColors.textSecondary),
+                const SizedBox(height: 16),
+                const Text(
+                  'Aucun candidat enregistré',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textMain),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Veuillez enregistrer ou sélectionner un candidat avant de consulter ou d\'exporter le certificat.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton.icon(
+                  onPressed: () => context.push('/identification'),
+                  icon: const Icon(Icons.person_add_rounded),
+                  label: const Text('Enregistrer un candidat'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryNavy,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return Stack(
       children: [
@@ -98,7 +127,7 @@ class _MedicalCertificateScreenState
           backgroundColor: AppColors.background,
           appBar: AppBar(
             title: Text(AppLocalizations.of(context)!.attestationsCertificats,
-                style: TextStyle(fontWeight: FontWeight.bold)),
+                style: const TextStyle(fontWeight: FontWeight.bold)),
             centerTitle: true,
             leading: IconButton(
               icon: const Icon(Icons.arrow_back_ios_new_rounded),
@@ -142,13 +171,17 @@ class _MedicalCertificateScreenState
                                       : AppColors.textSecondary,
                                 ),
                                 const SizedBox(width: 6),
-                                Text(AppLocalizations.of(context)!.testReglementaire,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                    color: _selectedCertificateIndex == 0
-                                        ? Colors.white
-                                        : AppColors.textSecondary,
+                                Expanded(
+                                  child: Text(
+                                    AppLocalizations.of(context)!.testReglementaire,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                      color: _selectedCertificateIndex == 0
+                                          ? Colors.white
+                                          : AppColors.textSecondary,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -178,13 +211,17 @@ class _MedicalCertificateScreenState
                                       : AppColors.textSecondary,
                                 ),
                                 const SizedBox(width: 6),
-                                Text(AppLocalizations.of(context)!.fatigueVisuelle,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                    color: _selectedCertificateIndex == 1
-                                        ? AppColors.primaryNavy
-                                        : AppColors.textSecondary,
+                                Expanded(
+                                  child: Text(
+                                    AppLocalizations.of(context)!.fatigueVisuelle,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                      color: _selectedCertificateIndex == 1
+                                          ? AppColors.primaryNavy
+                                          : AppColors.textSecondary,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -260,7 +297,7 @@ class _MedicalCertificateScreenState
           ),
           child: Column(
             children: [
-              Text(
+              const Text(
                 'RÉPUBLIQUE DU CAMEROUN\nPaix — Travail — Patrie',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, height: 1.3, color: Colors.black87),
@@ -268,18 +305,18 @@ class _MedicalCertificateScreenState
               const SizedBox(height: 8),
               Text(AppLocalizations.of(context)!.ministereDesTransportsMinistereDeLaSantePublique,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
               ),
               const Divider(height: 24, thickness: 1.5),
               Text(
                 AppLocalizations.of(context)!.certificatDaptitudeVisuelleALaConduiteAutomobile,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.primaryBlue),
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.primaryBlue),
               ),
               Text(
                 AppLocalizations.of(context)!.conformeALarreteMinSante,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: Colors.black54),
+                style: const TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: Colors.black54),
               ),
               const SizedBox(height: 20),
 
@@ -299,18 +336,39 @@ class _MedicalCertificateScreenState
               _buildDataRow(
                 AppLocalizations.of(context)!.acuiteVisuelleBinoculaireAvLabel,
                 hasFinishedTest
-                    ? '${sessionState.overallScore.toStringAsFixed(1)}/10ème'
+                    ? 'OD : ${sessionState.scoreOD.toStringAsFixed(1)}/10 • OG : ${sessionState.scoreOG.toStringAsFixed(1)}/10'
                     : AppLocalizations.of(context)!.nonEvalueExamenEnAttente,
               ),
-              _buildDataRow(AppLocalizations.of(context)!.visionBinoculaireDePresVpLabel, hasFinishedTest ? AppLocalizations.of(context)!.normeParinaud2 : AppLocalizations.of(context)!.nonEvalue),
-              _buildDataRow(AppLocalizations.of(context)!.champVisuelPeripheriqueCvLabel, hasFinishedTest ? AppLocalizations.of(context)!.champVisuelValeurStandard : AppLocalizations.of(context)!.nonEvalue),
+              _buildDataRow(
+                'Score global de dépistage',
+                hasFinishedTest
+                    ? '${sessionState.overallScore.toStringAsFixed(0)} / 100'
+                    : AppLocalizations.of(context)!.nonEvalue,
+              ),
+              _buildDataRow(
+                AppLocalizations.of(context)!.visionBinoculaireDePresVpLabel,
+                sessionState.nearVisionOD != null
+                    ? (sessionState.nearVisionOD!.allPassed ? 'Réussie (P2)' : 'Échec P2')
+                    : AppLocalizations.of(context)!.nonEvalue,
+              ),
+              _buildDataRow(
+                AppLocalizations.of(context)!.champVisuelPeripheriqueCvLabel,
+                sessionState.visualFieldOD != null
+                    ? '${sessionState.visualFieldOD!.horizontalExtentDeg}° / ±${sessionState.visualFieldOD!.verticalUpDeg}°'
+                    : AppLocalizations.of(context)!.nonEvalue,
+              ),
               _buildDataRow(
                 AppLocalizations.of(context)!.tempsDeRecuperationEblouissementLabel,
                 sessionState.meanRecoveryTimeSeconds != null
                     ? '${sessionState.meanRecoveryTimeSeconds!.toStringAsFixed(1)} s'
-                    : (hasFinishedTest ? AppLocalizations.of(context)!.douzeSecondes : AppLocalizations.of(context)!.nonEvalue),
+                    : AppLocalizations.of(context)!.nonEvalue,
               ),
-              _buildDataRow(AppLocalizations.of(context)!.visionChromatiqueIshiharaLabel, hasFinishedTest ? AppLocalizations.of(context)!.discriminationFeuxTricoloresOk : AppLocalizations.of(context)!.nonEvalue),
+              _buildDataRow(
+                AppLocalizations.of(context)!.visionChromatiqueIshiharaLabel,
+                sessionState.colorVisionResults.isNotEmpty
+                    ? '${sessionState.colorVisionCorrectCount} / ${sessionState.colorVisionResults.length} cibles'
+                    : AppLocalizations.of(context)!.nonEvalue,
+              ),
               const SizedBox(height: 16),
 
               _buildSectionTitle(AppLocalizations.of(context)!.decisionEtAptitudeReglementaireSection),
@@ -363,55 +421,61 @@ class _MedicalCertificateScreenState
               ),
               const SizedBox(height: 20),
 
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(AppLocalizations.of(context)!.faitLeDateSimple('${DateTime.now().day}/${DateTime.now().month}/${DateTime.now().year}'),
-                          style: const TextStyle(fontSize: 12, color: Colors.black87)),
-                      const SizedBox(height: 4),
-                      Text(AppLocalizations.of(context)!.agentDepisteurHabilite,
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.blue.shade900)),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.blue.shade50,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: Colors.blue.shade300),
-                        ),
-                        child: Text(AppLocalizations.of(context)!.signatureNumeriqueValidee,
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.blue)),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.amber.shade300),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.info_outline_rounded, color: Colors.amber, size: 22),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Rapport de dépistage - document non signé ne remplaçant pas un certificat délivré par un professionnel habilité.',
+                        style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: Colors.black87),
                       ),
-                    ],
-                  ),
-                  Container(
-                    width: 80,
-                    height: 80,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade200,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.grey.shade400),
                     ),
-                    child: const Center(
-                      child: Icon(Icons.qr_code_2_rounded, size: 56, color: AppColors.primaryBlue),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
 
-        CaredriveButton(
-          label: AppLocalizations.of(context)!.telechargerLattestationPdfButton,
-          icon: Icons.picture_as_pdf_rounded,
-          onPressed: () {
-            context.push('/certificat-pdf');
-          },
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                label: const Text('Voir le certificat'),
+                icon: const Icon(Icons.visibility_rounded),
+                onPressed: () => context.push('/certificat-pdf'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  foregroundColor: AppColors.primaryNavy,
+                  side: const BorderSide(color: AppColors.primaryNavy),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: ElevatedButton.icon(
+                label: const Text('Exporter le PDF'),
+                icon: const Icon(Icons.picture_as_pdf_rounded),
+                onPressed: () => context.push('/certificat-pdf'),
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  backgroundColor: AppColors.primaryNavy,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -429,7 +493,6 @@ class _MedicalCertificateScreenState
 
     final isSansFatigue = hasResult && score < 35;
     final isFatigueModeree = hasResult && score >= 35 && score < 65;
-    final isFatigueSevere = hasResult && score >= 65;
 
     return Column(
       children: [
@@ -443,7 +506,7 @@ class _MedicalCertificateScreenState
           ),
           child: Column(
             children: [
-              Text(
+              const Text(
                 'RÉPUBLIQUE DU CAMEROUN\nPaix — Travail — Patrie',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, height: 1.3, color: Colors.black87),
@@ -451,17 +514,17 @@ class _MedicalCertificateScreenState
               const SizedBox(height: 8),
               Text(AppLocalizations.of(context)!.caredriveAiClinicalServicesFatigueScreeningModule,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
               ),
               const Divider(height: 24, thickness: 1.5),
               Text(
                 AppLocalizations.of(context)!.attestationDevaluationDeLaFatigueVisuelle,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.secondary),
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.secondary),
               ),
               Text(AppLocalizations.of(context)!.protocoleTriEpreuveCffContrasteLandoltVitesseDe,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: Colors.black54),
+                style: const TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: Colors.black54),
               ),
               const SizedBox(height: 20),
 
@@ -551,55 +614,61 @@ class _MedicalCertificateScreenState
               ),
               const SizedBox(height: 20),
 
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(AppLocalizations.of(context)!.delivreLeDateSimple('${DateTime.now().day}/${DateTime.now().month}/${DateTime.now().year}'),
-                          style: const TextStyle(fontSize: 12, color: Colors.black87)),
-                      const SizedBox(height: 4),
-                      Text(AppLocalizations.of(context)!.systemeIaCaredriveVfi,
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.blue.shade900)),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.amber.shade50,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: Colors.amber.shade300),
-                        ),
-                        child: Text(AppLocalizations.of(context)!.certificationPostEffortValidee,
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.amber)),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.amber.shade300),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.info_outline_rounded, color: Colors.amber, size: 22),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Rapport de dépistage de fatigue - document non signé ne remplaçant pas un certificat médical habilité.',
+                        style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: Colors.black87),
                       ),
-                    ],
-                  ),
-                  Container(
-                    width: 80,
-                    height: 80,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade200,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.grey.shade400),
                     ),
-                    child: const Center(
-                      child: Icon(Icons.qr_code_2_rounded, size: 56, color: AppColors.secondary),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
 
-        CaredriveButton(
-          label: AppLocalizations.of(context)!.telechargerLattestationDeFatiguePdfButton,
-          icon: Icons.download_rounded,
-          onPressed: () {
-            context.push('/certificat-pdf');
-          },
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                label: const Text('Voir le rapport'),
+                icon: const Icon(Icons.visibility_rounded),
+                onPressed: () => context.push('/certificat-pdf'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  foregroundColor: AppColors.secondary,
+                  side: const BorderSide(color: AppColors.secondary),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: ElevatedButton.icon(
+                label: const Text('Exporter le PDF'),
+                icon: const Icon(Icons.picture_as_pdf_rounded),
+                onPressed: () => context.push('/certificat-pdf'),
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  backgroundColor: AppColors.secondary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );

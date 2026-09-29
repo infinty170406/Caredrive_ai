@@ -87,20 +87,28 @@ class AiHudHeader extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _buildMetricChip(
-                icon: Icons.videocam_rounded,
-                label: isCameraOk ? l10n.cameraOk : l10n.cameraChecking,
-                isGood: isCameraOk,
+              Flexible(
+                child: _buildMetricChip(
+                  icon: Icons.videocam_rounded,
+                  label: isCameraOk ? l10n.cameraOk : l10n.cameraChecking,
+                  isGood: isCameraOk,
+                ),
               ),
-              _buildMetricChip(
-                icon: Icons.wb_sunny_rounded,
-                label: isLightingOk ? l10n.lumiereBonne : l10n.eclairageChecking,
-                isGood: isLightingOk,
+              const SizedBox(width: 4),
+              Flexible(
+                child: _buildMetricChip(
+                  icon: Icons.wb_sunny_rounded,
+                  label: isLightingOk ? l10n.lumiereBonne : l10n.eclairageChecking,
+                  isGood: isLightingOk,
+                ),
               ),
-              _buildMetricChip(
-                icon: Icons.remove_red_eye_rounded,
-                label: isGazeStable ? l10n.regardFixe : l10n.ajustement,
-                isGood: isGazeStable,
+              const SizedBox(width: 4),
+              Flexible(
+                child: _buildMetricChip(
+                  icon: Icons.remove_red_eye_rounded,
+                  label: isGazeStable ? l10n.regardFixe : l10n.ajustement,
+                  isGood: isGazeStable,
+                ),
               ),
             ],
           ),
@@ -149,23 +157,26 @@ class AiHudHeader extends StatelessWidget {
   }) {
     final color = isGood ? AppColors.secondaryGreen : AppColors.warning;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: color.withValues(alpha: 0.4), width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: color),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
+          Icon(icon, size: 11, color: color),
+          const SizedBox(width: 3),
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 9,
+                fontWeight: FontWeight.w600,
+              ),
+              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],

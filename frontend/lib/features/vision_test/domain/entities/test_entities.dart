@@ -43,6 +43,11 @@ class LetterTest {
   final bool isCorrect;
 
   const LetterTest({required this.letter, required this.isCorrect});
+
+  Map<String, dynamic> toJson() => {
+        'letter': letter,
+        'isCorrect': isCorrect,
+      };
 }
 
 /// Une réponse direction pendant le test d'éblouissement.
@@ -158,6 +163,21 @@ class VisualFieldResult {
         verticalUpDeg >= VisionThresholds.fieldVerticalMin(license) &&
         verticalDownDeg >= VisionThresholds.fieldVerticalMin(license);
   }
+
+  /// Statut clinique d'exploitabilité (dissociation résultat visuel et fiabilité de l'épreuve)
+  VisualFieldReliabilityStatus get reliabilityStatus {
+    switch (reliabilityLevel) {
+      case ReliabilityLevel.excellent:
+      case ReliabilityLevel.good:
+        return VisualFieldReliabilityStatus.reliable;
+      case ReliabilityLevel.moderate:
+        return VisualFieldReliabilityStatus.caution;
+      case ReliabilityLevel.poor:
+        return VisualFieldReliabilityStatus.unreliableToRetest;
+    }
+  }
+
+  bool get isReliable => reliabilityStatus.isReliable;
 }
 
 /// Cible chromatique du test de vision des couleurs (feux tricolores).
@@ -187,6 +207,12 @@ class ColorVisionResult {
     required this.perceived,
     required this.isCorrect,
   });
+
+  Map<String, dynamic> toJson() => {
+        'target': target.name,
+        'perceived': perceived,
+        'isCorrect': isCorrect,
+      };
 }
 
 /// Central session state — single source of truth for the whole test flow.
@@ -270,16 +296,17 @@ class TestSession {
   /// How many letters remain for the active eye.
   int get lettersRemaining {
     final seq = currentEye == EyeSide.od ? letterSequenceOD : letterSequenceOG;
-    return (seq.length - currentLetterIndex).clamp(0, 10);
+    return (seq.length - currentLetterIndex).clamp(0, kTotalOptotypesPerEye);
   }
 
-  /// Acuité décimale mesurée pour OD (lecture contiguë du tableau ETDRS).
+  /// Acuité décimale mesurée pour OD (méthode ETDRS logMAR standard).
+  /// Chaque lettre correcte = 0.02 logMAR (5 lettres = 0.1 logMAR = 1 ligne).
   double get measuredAcuityOD =>
-      measuredAcuityFromLetterTests(letterTestsOD.map((t) => t.isCorrect).toList());
+      measuredAcuityETDRSFromLetterTests(letterTestsOD);
 
-  /// Acuité décimale mesurée pour OG.
+  /// Acuité décimale mesurée pour OG (méthode ETDRS logMAR standard).
   double get measuredAcuityOG =>
-      measuredAcuityFromLetterTests(letterTestsOG.map((t) => t.isCorrect).toList());
+      measuredAcuityETDRSFromLetterTests(letterTestsOG);
 
   /// Score out of 10 for OD.
   double get scoreOD {
@@ -466,6 +493,11 @@ class ReadingSpeedResult {
   });
 }
 
+enum ReadingEvaluationMode {
+  automatic,
+  manual,
+}
+
 /// Résultat global de la session de fatigue visuelle (post-5h).
 class VisualFatigueResult {
   final DateTime testedAt;
@@ -473,6 +505,14 @@ class VisualFatigueResult {
   final ContrastSensitivityResult contrast;
   final ReadingSpeedResult reading;
   final double fatigueIndex; // 0 (reposé) à 100 (fatigue sévère)
+  final ReadingEvaluationMode evaluationMode;
+  final int readingTimeMs;
+  final int correctlyIdentifiedWords;
+  final int incorrectlyIdentifiedWords;
+  final int missedWords;
+  final int pronunciationErrors;
+  final double transcriptionConfidence;
+  final bool usedFallback;
 
   const VisualFatigueResult({
     required this.testedAt,
@@ -480,12 +520,26 @@ class VisualFatigueResult {
     required this.contrast,
     required this.reading,
     required this.fatigueIndex,
+    this.evaluationMode = ReadingEvaluationMode.automatic,
+    this.readingTimeMs = 0,
+    this.correctlyIdentifiedWords = 0,
+    this.incorrectlyIdentifiedWords = 0,
+    this.missedWords = 0,
+    this.pronunciationErrors = 0,
+    this.transcriptionConfidence = 0.0,
+    this.usedFallback = false,
   });
 
   String get fatigueLevelLabel {
     if (fatigueIndex < 30) return 'Faible (Reposé)';
     if (fatigueIndex < 65) return 'Modérée (Prudence)';
     return 'Élevée (Pause Nécessaire)';
+  }
+
+  String get evaluationModeLabel {
+    return evaluationMode == ReadingEvaluationMode.manual
+        ? 'Mode manuel'
+        : 'Mode automatique';
   }
 }
 

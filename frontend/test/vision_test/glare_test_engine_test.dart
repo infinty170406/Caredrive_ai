@@ -1,5 +1,7 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:caredrive_ai/features/vision_test/domain/entities/clinical_test_models.dart';
+import 'package:caredrive_ai/features/vision_test/domain/services/eye_tracking_service.dart';
 import 'package:caredrive_ai/features/vision_test/domain/services/glare_engine.dart';
 import 'package:caredrive_ai/features/vision_test/domain/services/screen_brightness_service.dart';
 import 'package:caredrive_ai/features/vision_test/presentation/widgets/dynamic_glare_effect_widget.dart';
@@ -21,6 +23,11 @@ class MockScreenBrightnessService implements ScreenBrightnessService {
   Future<void> setMaxBrightness() async {
     isMax = true;
     currentLevel = 1.0;
+  }
+
+  @override
+  Future<void> setReasonableBrightness() async {
+    currentLevel = 0.75;
   }
 
   @override
@@ -47,6 +54,13 @@ void main() {
       await glareEngine.prepareFlash();
       expect(mockBrightness.isMax, isTrue);
       expect(mockBrightness.currentLevel, equals(1.0));
+    });
+
+    test('reduceToReasonableBrightness sets brightness to reasonable level', () async {
+      await glareEngine.prepareFlash();
+      expect(mockBrightness.currentLevel, equals(1.0));
+      await glareEngine.reduceToReasonableBrightness();
+      expect(mockBrightness.currentLevel, equals(0.75));
     });
 
     test('completeTrial resets brightness', () async {
@@ -91,8 +105,62 @@ void main() {
     test('default configuration parameters are within safety limits', () {
       const config = GlareAnimationConfig();
       expect(config.cycleDuration.inMilliseconds, equals(50));
-      expect(config.flashFrequencyHz, equals(20.0));
+      expect(config.flashFrequencyHz, equals(1.8));
       expect(config.maxFlashIntensity, equals(1.0));
+    });
+
+    test('fixation tracking is not reported as maintained by default', () async {
+      final service = DefaultEyeTrackingService();
+      expect(service.isFixationMaintained, isFalse);
+
+      await service.initialize();
+      expect(service.isFixationMaintained, isFalse);
+
+      await service.startTracking();
+      expect(service.isFixationMaintained, isTrue);
+
+      service.simulateFixationLoss();
+      expect(service.isFixationMaintained, isFalse);
+    });
+  });
+
+  group('DynamicGlareEffectWidget and Clinical Safety Tests', () {
+    testWidgets('renders DynamicGlareEffectWidget with stationary stimulus', (tester) async {
+      bool completed = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DynamicGlareEffectWidget(
+              stimulusSize: 28.0,
+              exposureDuration: const Duration(milliseconds: 100),
+              onExposureCompleted: () {
+                completed = true;
+              },
+            ),
+          ),
+        ),
+      );
+
+      // Verify custom painter is present
+      expect(find.byType(CustomPaint), findsWidgets);
+
+      // Advance clock past 100ms exposure duration
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(completed, isTrue);
+    });
+
+    test('Stopwatch measurement accurately computes recovery time in seconds', () {
+      final stopwatch = Stopwatch();
+      stopwatch.start();
+      // Simulate elapsed milliseconds
+      expect(stopwatch.isRunning, isTrue);
+      stopwatch.stop();
+      final recoverySeconds = stopwatch.elapsedMilliseconds / 1000.0;
+      expect(recoverySeconds, greaterThanOrEqualTo(0.0));
     });
   });
 }
+

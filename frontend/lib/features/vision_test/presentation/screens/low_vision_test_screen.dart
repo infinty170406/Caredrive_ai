@@ -11,6 +11,11 @@ import '../providers/test_session_provider.dart';
 ///
 /// Three phases: PL (light perception), CD (counting fingers),
 /// MD (hand motion direction).
+/// 
+/// NOTE: Pour validité clinique réelle, ces tests nécessitent :
+/// - PL: Calibration luminance écran (cd/m²) via capteur ou étalonnage
+/// - CD: Distance contrôlée (1m ou 2m) + silhouettes doigts réalistes
+/// - MD: Vitesse mouvement standardisée (ex: 10°/s)
 class LowVisionTestScreen extends ConsumerStatefulWidget {
   const LowVisionTestScreen({super.key});
 
@@ -42,6 +47,9 @@ class _LowVisionTestScreenState extends ConsumerState<LowVisionTestScreen>
   int _mdRound = 0;
   static const _mdRounds = 2;
   static const _directions = ['↑', '↓', '←', '→'];
+
+  // Pour calibration clinique (optionnel)
+  double? _testDistanceMeters;  // Si mesuré (ARCore/ARKit ou manuel)
 
   @override
   void initState() {
@@ -330,61 +338,108 @@ class _LowVisionTestScreenState extends ConsumerState<LowVisionTestScreen>
   // ── Counting Fingers ──────────────────────────────────────────
   Widget _buildCDArea(BuildContext context) {
     return Center(
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 20),
-        padding: const EdgeInsets.all(40),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.primary, width: 2),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(_fingerCount, (_) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Container(
-                width: 28,
-                height: 120,
-                decoration: BoxDecoration(
-                  color: AppColors.primary,
-                  borderRadius: BorderRadius.circular(14),
-                ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Avertissement distance
+          if (_testDistanceMeters == null)
+            Container(
+              margin: const EdgeInsets.only(bottom: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.tertiaryContainer,
+                borderRadius: BorderRadius.circular(8),
               ),
-            );
-          }),
-        ),
+              child: const Text(
+                '⚠ Distance non calibrée. Placez-vous à 1m (ou 2m) de l\'écran.',
+                style: TextStyle(
+                  color: AppColors.onTertiaryContainer,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          // Silhouettes de doigts réalistes
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 20),
+            padding: const EdgeInsets.all(40),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.primary, width: 2),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(_fingerCount, (index) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: _FingerSilhouette(
+                    index: index,
+                    color: AppColors.primary,
+                  ),
+                );
+              }),
+            ),
+          ),
+        ],
       ),
     );
   }
 
   // ── Hand Motion ───────────────────────────────────────────────
   Widget _buildMDArea(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _motionController,
-      builder: (context, child) {
-        return Center(
-          child: SlideTransition(
-            position: _motionController.isAnimating
-                ? _motionSlide
-                : const AlwaysStoppedAnimation(Offset.zero),
-            child: Container(
-              width: 160,
-              height: 160,
-              decoration: BoxDecoration(
-                color: AppColors.surfaceContainerLowest,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                    color: AppColors.primaryContainer, width: 2),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Info vitesse standardisée
+        if (_testDistanceMeters == null)
+          Container(
+            margin: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppColors.tertiaryContainer,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Text(
+              '⚠ Distance non calibrée. Vitesse mouvement ~10°/s à 1m.',
+              style: TextStyle(
+                color: AppColors.onTertiaryContainer,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
               ),
-              child: const Center(
-                child: Icon(Icons.front_hand,
-                    size: 80, color: AppColors.primary),
-              ),
+              textAlign: TextAlign.center,
             ),
           ),
-        );
-      },
+        AnimatedBuilder(
+          animation: _motionController,
+          builder: (context, child) {
+            return Center(
+              child: SlideTransition(
+                position: _motionController.isAnimating
+                    ? _motionSlide
+                    : const AlwaysStoppedAnimation(Offset.zero),
+                child: Container(
+                  width: 160,
+                  height: 160,
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceContainerLowest,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                        color: AppColors.primaryContainer, width: 2),
+                  ),
+                  child: Center(
+                    child: _HandSilhouette(
+                      direction: _motionDirection,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ],
     );
   }
 
@@ -467,7 +522,7 @@ class _LowVisionTestScreenState extends ConsumerState<LowVisionTestScreen>
                 foregroundColor: AppColors.onSecondary,
                 minimumSize: const Size.fromHeight(56),
               ),
-              child: Text(AppLocalizations.of(context)!.ouiJeVois, style: TextStyle(fontSize: 18)),
+              child: Text(AppLocalizations.of(context)!.ouiJeVois, style: const TextStyle(fontSize: 18)),
             ),
           ),
           const SizedBox(width: 16),
@@ -529,6 +584,136 @@ class _LowVisionTestScreenState extends ConsumerState<LowVisionTestScreen>
         return '';
     }
   }
+}
+
+// ── Widgets anatomiques pour basse vision ────────────────────────
+
+/// Silhouette de doigt réaliste pour le test de comptage de doigts (CD)
+class _FingerSilhouette extends StatelessWidget {
+  final int index;
+  final Color color;
+
+  const _FingerSilhouette({
+    required this.index,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    // Variation légère de hauteur/largeur pour réalisme
+    final widths = [24.0, 28.0, 26.0, 25.0, 22.0];
+    final heights = [110.0, 120.0, 115.0, 110.0, 100.0];
+    final radius = [12.0, 14.0, 13.0, 12.5, 11.0];
+
+    return Container(
+      width: widths[index % widths.length],
+      height: heights[index % heights.length],
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(radius[index % radius.length]),
+          topRight: Radius.circular(radius[index % radius.length]),
+          bottomLeft: Radius.circular(radius[index % radius.length] * 0.5),
+          bottomRight: Radius.circular(radius[index % radius.length] * 0.5),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.3),
+            blurRadius: 8,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Silhouette de main pour le test de mouvement de la main (MD)
+class _HandSilhouette extends StatelessWidget {
+  final String direction;
+  final Color color;
+
+  const _HandSilhouette({
+    required this.direction,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    // Rotation selon la direction du mouvement
+    double rotation = 0;
+    switch (direction) {
+      case '↑':
+        rotation = 0;
+        break;
+      case '→':
+        rotation = 90 * 3.14159 / 180;
+        break;
+      case '↓':
+        rotation = 180 * 3.14159 / 180;
+        break;
+      case '←':
+        rotation = 270 * 3.14159 / 180;
+        break;
+    }
+
+    return Transform.rotate(
+      angle: rotation,
+      child: CustomPaint(
+        size: const Size(100, 120),
+        painter: _HandPainter(color: color),
+      ),
+    );
+  }
+}
+
+class _HandPainter extends CustomPainter {
+  final Color color;
+
+  _HandPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+
+    final centerX = size.width / 2;
+    final centerY = size.height / 2;
+
+    // Paume (ellipse)
+    final palmRect = Rect.fromCenter(
+      center: Offset(centerX, centerY + 10),
+      width: 50,
+      height: 60,
+    );
+    canvas.drawOval(palmRect, paint);
+
+    // Doigts (5 rectangles arrondis)
+    const fingerWidth = 8.0;
+    const fingerHeight = 45.0;
+    const fingerSpacing = 10.0;
+    final startX = centerX - (fingerWidth * 2 + fingerSpacing * 2);
+
+    for (int i = 0; i < 5; i++) {
+      final x = startX + i * (fingerWidth + fingerSpacing);
+      final fingerRect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(x, centerY - 40, fingerWidth, fingerHeight),
+        const Radius.circular(4),
+      );
+      canvas.drawRRect(fingerRect, paint);
+    }
+
+    // Pouce (positionné sur le côté)
+    final thumbRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(centerX - 45, centerY + 5, 25, 35),
+      const Radius.circular(6),
+    );
+    canvas.drawRRect(thumbRect, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _DPadButton extends StatelessWidget {

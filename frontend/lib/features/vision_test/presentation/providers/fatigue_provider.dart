@@ -8,12 +8,19 @@ class FatigueState {
   final bool isFatigueTestDue;
   final Duration timeRemaining;
   final VisualFatigueResult? lastResult;
+  VisualFatigueResult? get fatigueResult => lastResult;
+
+  // Résultats intermédiaires de la session active de fatigue
+  final CffResult? currentCffResult;
+  final ContrastSensitivityResult? currentContrastResult;
 
   const FatigueState({
     this.lastTestCompletedAt,
     this.isFatigueTestDue = false,
     this.timeRemaining = Duration.zero,
     this.lastResult,
+    this.currentCffResult,
+    this.currentContrastResult,
   });
 
   FatigueState copyWith({
@@ -21,12 +28,17 @@ class FatigueState {
     bool? isFatigueTestDue,
     Duration? timeRemaining,
     VisualFatigueResult? lastResult,
+    CffResult? currentCffResult,
+    ContrastSensitivityResult? currentContrastResult,
+    bool clearIntermediate = false,
   }) {
     return FatigueState(
       lastTestCompletedAt: lastTestCompletedAt ?? this.lastTestCompletedAt,
       isFatigueTestDue: isFatigueTestDue ?? this.isFatigueTestDue,
       timeRemaining: timeRemaining ?? this.timeRemaining,
       lastResult: lastResult ?? this.lastResult,
+      currentCffResult: clearIntermediate ? null : (currentCffResult ?? this.currentCffResult),
+      currentContrastResult: clearIntermediate ? null : (currentContrastResult ?? this.currentContrastResult),
     );
   }
 }
@@ -68,10 +80,23 @@ class FatigueNotifier extends StateNotifier<FatigueState> {
     await checkTimerStatus();
   }
 
+  void setCffResult(CffResult cff) {
+    state = state.copyWith(currentCffResult: cff);
+  }
+
+  void setContrastResult(ContrastSensitivityResult contrast) {
+    state = state.copyWith(currentContrastResult: contrast);
+  }
+
+  void resetSession() {
+    state = state.copyWith(clearIntermediate: true);
+  }
+
   void setFatigueResult(VisualFatigueResult result) {
     state = state.copyWith(
       lastResult: result,
       isFatigueTestDue: false,
+      clearIntermediate: true,
     );
     FatigueTimerService.resetTimer();
   }

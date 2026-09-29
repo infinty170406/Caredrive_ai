@@ -14,6 +14,8 @@ enum LicenseClass {
   bool get isHeavy =>
       this == LicenseClass.c || this == LicenseClass.d || this == LicenseClass.e;
 
+  int get group => isHeavy ? 2 : 1;
+
   String get label {
     switch (this) {
       case a:

@@ -13,6 +13,11 @@ class GlareEngine {
     await _brightnessService.setMaxBrightness();
   }
 
+  /// Passe à un niveau de luminosité raisonnable pour la phase de récupération.
+  Future<void> reduceToReasonableBrightness() async {
+    await _brightnessService.setReasonableBrightness();
+  }
+
   /// Restaure la luminosité à la fin de l'épreuve.
   Future<void> completeTrial() async {
     await _brightnessService.resetBrightness();

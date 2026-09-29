@@ -83,8 +83,8 @@ class _FirstTimeTutorialScreenState extends ConsumerState<FirstTimeTutorialScree
     final storage = ref.read(tutorialStorageProvider);
     await storage.setTutorialCompleted(true);
     if (!mounted) return;
-    final profile = ref.read(userProfileProvider);
-    final route = targetRoute ?? (profile != null ? '/dashboard' : '/create-profile');
+    final profileState = ref.read(userProfileProvider);
+    final route = targetRoute ?? (profileState.profile != null ? '/dashboard' : '/create-profile');
     if (mounted) {
       context.go(route);
     }
@@ -441,7 +441,7 @@ class _FirstTimeTutorialScreenState extends ConsumerState<FirstTimeTutorialScree
           const SizedBox(height: 12),
           Text(AppLocalizations.of(context)!.intelligenceArtificielleSanteVisuelle,
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               fontFamily: 'Poppins',
               fontSize: 20,
               fontWeight: FontWeight.bold,
@@ -449,7 +449,7 @@ class _FirstTimeTutorialScreenState extends ConsumerState<FirstTimeTutorialScree
             ),
           ),
           const SizedBox(height: 8),
-          Text(
+          const Text(
             'Touchez les onglets ci-dessous pour découvrir chaque piliers de l\'application :',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
@@ -577,7 +577,7 @@ class _FirstTimeTutorialScreenState extends ConsumerState<FirstTimeTutorialScree
               ),
               const SizedBox(width: 12),
               Text(AppLocalizations.of(context)!.demoIaInteractive,
-                style: TextStyle(
+                style: const TextStyle(
                   fontFamily: 'Poppins',
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
@@ -587,7 +587,7 @@ class _FirstTimeTutorialScreenState extends ConsumerState<FirstTimeTutorialScree
             ],
           ),
           const SizedBox(height: 6),
-          Text(
+          const Text(
             'Testez la détection d\'optotype par l\'IA en appuyant sur les lettres ci-dessous :',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
@@ -693,7 +693,7 @@ class _FirstTimeTutorialScreenState extends ConsumerState<FirstTimeTutorialScree
 
           // Interactive Optotype Buttons
           Text(AppLocalizations.of(context)!.appuyezSurUneLettrePourDeclencherLeScan,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textMain),
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textMain),
           ),
           const SizedBox(height: 8),
           SingleChildScrollView(
@@ -734,7 +734,7 @@ class _FirstTimeTutorialScreenState extends ConsumerState<FirstTimeTutorialScree
             children: [
               const Icon(Icons.straighten_rounded, size: 18, color: AppColors.primaryNavy),
               const SizedBox(width: 8),
-              Text(AppLocalizations.of(context)!.ajusterLaDistance, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+              Text(AppLocalizations.of(context)!.ajusterLaDistance, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
               Expanded(
                 child: Slider(
                   value: _demoDistance,

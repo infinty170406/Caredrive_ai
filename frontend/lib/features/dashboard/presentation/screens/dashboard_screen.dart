@@ -29,7 +29,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final profile = ref.watch(userProfileProvider);
+    final profileState = ref.watch(userProfileProvider);
+    final profile = profileState.profile;
     final testSession = ref.watch(testSessionProvider);
     final tourStage = ref.watch(guidedTourProvider);
     final hasFinishedTest = testSession.isFinished;
@@ -52,7 +53,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 Image.asset('assets/images/logo.png', height: 32, fit: BoxFit.contain),
                 const SizedBox(width: 10),
                 Text(AppLocalizations.of(context)!.caredriveIa1,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontFamily: 'Poppins',
                     fontWeight: FontWeight.bold,
                     fontSize: 18,
@@ -257,7 +258,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       return Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.amber.withOpacity(0.12),
+          color: Colors.amber.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: Colors.amber, width: 1.5),
         ),
@@ -277,7 +278,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(AppLocalizations.of(context)!.testDeFatigueVisuelleDisponible,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontFamily: 'Poppins',
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
@@ -289,7 +290,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
             const SizedBox(height: 10),
             Text(AppLocalizations.of(context)!.plusDe5HeuresSeSontEcouleesDepuis,
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
+              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
             ),
             const SizedBox(height: 14),
             SizedBox(
@@ -301,7 +302,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   );
                 },
                 icon: const Icon(Icons.play_arrow_rounded, color: Colors.black),
-                label: Text(AppLocalizations.of(context)!.lancerLeTestDeFatigue, style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                label: Text(AppLocalizations.of(context)!.lancerLeTestDeFatigue, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.amberAccent,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -327,7 +328,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(AppLocalizations.of(context)!.suiviDeFatigueVisuelle5h,
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textMain),
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textMain),
                   ),
                   const SizedBox(height: 2),
                   Text(

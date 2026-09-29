@@ -1,69 +1,100 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:permission_handler/permission_handler.dart';
+
 import '../../../../core/services/voice/acuity_voice_result.dart';
-import '../../../../core/services/voice/speech_normalizer.dart';
-import '../../../../core/services/voice/speech_orchestrator.dart';
-import '../../../../core/services/speech_service.dart';
+import '../../../../core/services/voice/pronunciation_decision_engine.dart';
+import '../../../../core/services/voice_recorder_service.dart';
+import '../../../../core/services/whisper_service.dart';
 
-/// Service de validation vocale dédié au test d'acuité visuelle.
-///
-/// Encapsule la logique d'écoute, de décision et de comparaison pour isoler l'UI (`AcuityTestScreen`).
+/// Même flux que la fatigue : microphone -> WAV -> Whisper/Gemini -> lettre.
 class AcuityVoiceValidator {
-  final SpeechOrchestrator _orchestrator;
+  AcuityVoiceValidator({
+    VoiceRecorderService? recorder,
+    WhisperService? whisperService,
+    PronunciationDecisionEngine? decisionEngine,
+  })  : _recorder = recorder ?? VoiceRecorderService(),
+        _whisperService = whisperService ?? WhisperService(allowGeminiFallback: true),
+        _decisionEngine = decisionEngine ?? const PronunciationDecisionEngine();
 
-  AcuityVoiceValidator({SpeechOrchestrator? orchestrator})
-      : _orchestrator = orchestrator ?? SpeechOrchestrator();
+  static const captureDuration = Duration(seconds: 4); // Augmenté de 3s à 4s pour meilleure capture
+  final VoiceRecorderService _recorder;
+  final WhisperService _whisperService;
+  final PronunciationDecisionEngine _decisionEngine;
+  Timer? _captureTimer;
+  bool _isProcessing = false;
 
-  SpeechStatus get status => _orchestrator.status;
-  bool get isListening => _orchestrator.isListening;
+  bool get isRecording => _recorder.isRecording;
+  bool get isBusy => isRecording || _isProcessing;
+  Future<bool> initialize() => _recorder.requestPermission();
+  Future<bool> openSettings() => openAppSettings();
 
-  /// Initialise le validateur vocal.
-  Future<bool> initialize({
-    void Function(SpeechStatus status)? onStatusChanged,
-    void Function(String errorMessage, bool permanent)? onError,
+  /// Un appui lance une capture courte, arrêtée automatiquement avant l'envoi.
+  Future<void> captureSingleLetter({
+    required void Function() onRecordingStarted,
+    required void Function() onProcessingStarted,
+    required void Function(AcuityVoiceResult result) onResult,
+    required void Function(String message) onError,
   }) async {
-    return await _orchestrator.initialize(
-      onStatusChanged: onStatusChanged,
-      onError: onError,
-    );
+    if (isBusy) return;
+    final started = await _recorder.startRecording();
+    if (!started) {
+      onError('Impossible d\'accéder au microphone. Autorisez-le puis réessayez.');
+      return;
+    }
+    onRecordingStarted();
+    _captureTimer = Timer(captureDuration, () {
+      _stopAndTranscribe(
+        onProcessingStarted: onProcessingStarted,
+        onResult: onResult,
+        onError: onError,
+      );
+    });
   }
 
-  /// Ouvre les paramètres système Android / iOS.
-  Future<bool> openSettings() => _orchestrator.openSettings();
-
-  /// Écoute la réponse de l'utilisateur pour la lettre affichée à l'écran.
-  ///
-  /// Transmet le [AcuityVoiceResult] validé à la callback [onResultValidated].
-  Future<void> listenForOptotypeResponse({
-    required String targetLetter,
-    required void Function(AcuityVoiceResult result) onResultValidated,
+  Future<void> _stopAndTranscribe({
+    required void Function() onProcessingStarted,
+    required void Function(AcuityVoiceResult result) onResult,
+    required void Function(String message) onError,
   }) async {
-    await _orchestrator.startSingleLetterRecognition(
-      onResult: (result) {
-        final rawText = result.recognizedText;
-        final normalized = SpeechNormalizer.normalize(rawText);
-
-        if (kDebugMode) {
-          debugPrint(
-            '[VOICE] engine=${result.engine.name} raw="$rawText" normalized="$normalized" letter=${result.letter ?? "NONE"} confidence=${(result.confidence * 100).toStringAsFixed(1)}% decision=${result.accepted ? "accepted" : "rejected"} reason=${result.reason ?? ""}',
-          );
-        }
-
-        onResultValidated(result);
-      },
-    );
+    if (!isRecording) return;
+    _captureTimer?.cancel();
+    _captureTimer = null;
+    _isProcessing = true;
+    onProcessingStarted();
+    try {
+      final recording = await _recorder.stopRecording();
+      final transcription = await _whisperService.transcribeAudio(
+        audioPath: recording['path'] as String,
+        durationMs: recording['durationMs'] as int,
+      );
+      if (!transcription.isSuccess) {
+        onError(transcription.error ?? 'Aucune lettre n\'a été reconnue.');
+        return;
+      }
+      onResult(_decisionEngine.evaluate(
+        rawText: transcription.transcript,
+        asrConfidence: transcription.confidence,
+        engine: SpeechEngine.whisper,
+      ));
+    } catch (error) {
+      debugPrint('[AcuityVoiceValidator] Échec capture/transcription: $error');
+      onError('La réponse vocale n\'a pas pu être transcrite. Réessayez.');
+    } finally {
+      _isProcessing = false;
+    }
   }
 
-  /// Arrête l'écoute.
-  Future<void> stop() async {
-    await _orchestrator.stop();
-  }
-
-  /// Annule l'écoute.
   Future<void> cancel() async {
-    await _orchestrator.cancel();
+    _captureTimer?.cancel();
+    _captureTimer = null;
+    if (isRecording) await _recorder.stopRecording();
+    _isProcessing = false;
   }
 
   void dispose() {
-    _orchestrator.dispose();
+    _captureTimer?.cancel();
+    _recorder.dispose();
   }
 }

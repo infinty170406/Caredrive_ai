@@ -49,7 +49,7 @@ class SpeechService {
   static const int maxConsecutiveErrors = 5;
 
   // Callbacks
-  void Function(String recognizedWords, bool isFinal)? _onResultCallback;
+  void Function(String recognizedWords, bool isFinal, double confidence)? _onResultCallback;
   void Function(SpeechStatus status)? _onStatusChangedCallback;
   void Function(String errorMessage, bool permanent)? _onErrorCallback;
 
@@ -65,7 +65,7 @@ class SpeechService {
 
   /// Met à jour les callbacks sans avoir besoin de réinitialiser le moteur.
   void setCallbacks({
-    void Function(String recognizedWords, bool isFinal)? onResult,
+    void Function(String recognizedWords, bool isFinal, double confidence)? onResult,
     void Function(SpeechStatus status)? onStatusChanged,
     void Function(String errorMessage, bool permanent)? onError,
   }) {
@@ -104,7 +104,7 @@ class SpeechService {
   ///
   /// Retourne `true` si le moteur est prêt à écouter.
   Future<bool> initialize({
-    void Function(String recognizedWords, bool isFinal)? onResult,
+    void Function(String recognizedWords, bool isFinal, double confidence)? onResult,
     void Function(SpeechStatus status)? onStatusChanged,
     void Function(String errorMessage, bool permanent)? onError,
   }) async {
@@ -183,6 +183,7 @@ class SpeechService {
         );
         _selectedLocaleId = frLocale.localeId;
       } else if (locales.isNotEmpty) {
+        // Fallback: première locale disponible (souvent en_US)
         _selectedLocaleId = locales.first.localeId;
       } else {
         _selectedLocaleId = 'fr_FR';
@@ -194,6 +195,35 @@ class SpeechService {
     }
   }
 
+  /// Tente de changer la locale et de redémarrer l'écoute après une erreur client
+  Future<bool> _tryRecoveryWithLocale(String newLocale) async {
+    if (!_isAvailable) return false;
+    debugPrint('[SpeechService] Tentative de récupération avec locale: $newLocale');
+    _selectedLocaleId = newLocale;
+    try {
+      await _speech.listen(
+        onResult: (result) {
+          final words = result.recognizedWords.trim();
+          debugPrint('[SpeechService] Transcrit (recovery): "$words" (final: ${result.finalResult})');
+          _consecutiveErrors = 0;
+          _onResultCallback?.call(words, result.finalResult, result.confidence);
+        },
+        listenOptions: stt.SpeechListenOptions(
+          partialResults: true,
+          listenMode: stt.ListenMode.confirmation,
+          cancelOnError: false,
+          listenFor: const Duration(seconds: 4),
+          pauseFor: const Duration(seconds: 2),
+          localeId: _selectedLocaleId,
+        ),
+      );
+      return true;
+    } catch (e) {
+      debugPrint('[SpeechService] Échec récupération avec $newLocale: $e');
+      return false;
+    }
+  }
+
   /// Mode d'écoute ultra-rapide pour une lettre isolée (SingleLetterRecognition).
   ///
   /// Conçu pour minimiser la latence du test d'acuité :
@@ -202,13 +232,13 @@ class SpeechService {
   /// - partialResults = true
   /// - listenMode = confirmation (optimisé pour énoncés brefs)
   Future<bool> startSingleLetterListening({
-    Duration listenFor = const Duration(seconds: 10),
-    Duration pauseFor = const Duration(seconds: 5),
+    Duration listenFor = const Duration(seconds: 4),
+    Duration pauseFor = const Duration(seconds: 2),
   }) async {
     return startListening(
       listenFor: listenFor,
       pauseFor: pauseFor,
-      listenMode: stt.ListenMode.dictation,
+      listenMode: stt.ListenMode.confirmation,
     );
   }
 
@@ -237,7 +267,7 @@ class SpeechService {
           final words = result.recognizedWords.trim();
           debugPrint('[SpeechService] Transcrit: "$words" (final: ${result.finalResult})');
           _consecutiveErrors = 0;
-          _onResultCallback?.call(words, result.finalResult);
+          _onResultCallback?.call(words, result.finalResult, result.confidence);
         },
         listenOptions: stt.SpeechListenOptions(
           partialResults: true,
@@ -257,7 +287,7 @@ class SpeechService {
             final words = result.recognizedWords.trim();
             debugPrint('[SpeechService] Transcrit (fallback): "$words" (final: ${result.finalResult})');
             _consecutiveErrors = 0;
-            _onResultCallback?.call(words, result.finalResult);
+            _onResultCallback?.call(words, result.finalResult, result.confidence);
           },
           listenOptions: stt.SpeechListenOptions(
             partialResults: true,
@@ -322,12 +352,26 @@ class SpeechService {
     _isListening = false;
     _lastErrorMsg = error.errorMsg;
 
+    // Erreurs temporaires tolérées
     if (error.errorMsg == 'error_no_match' ||
         error.errorMsg == 'error_speech_timeout' ||
         error.errorMsg == 'error_busy') {
       debugPrint('[SpeechService] Erreur temporaire tolérée: ${error.errorMsg}');
       _onErrorCallback?.call('Rien entendu. Parlez distinctement ou appuyez sur le micro.', false);
       return;
+    }
+
+    // Erreur client (souvent liée à la locale non supportée) : tentative de récupération
+    if (error.errorMsg.startsWith('error_client')) {
+      debugPrint('[SpeechService] Erreur client détectée, tentative de récupération...');
+      _consecutiveErrors++;
+      
+      // Essaie avec une locale de fallback (en_US) si on était en fr_FR
+      if (_selectedLocaleId != 'en_US' && _selectedLocaleId != null) {
+        _tryRecoveryWithLocale('en_US');
+        _onErrorCallback?.call('Changement de langue en cours...', false);
+        return;
+      }
     }
 
     _consecutiveErrors++;

@@ -14,7 +14,11 @@ abstract class ScreenBrightnessService {
   /// Régle la luminosité au niveau maximal (1.0) pour les flashs d'éblouissement.
   Future<void> setMaxBrightness();
 
-  /// Restaure la luminosité d'origine de l'appareil.
+  /// Définit la luminosité à un niveau raisonnable et confortable (0.75)
+  /// pour que la luminosité ne baisse pas excessivement après l'éblouissement.
+  Future<void> setReasonableBrightness();
+
+  /// Restaure la luminosité d'origine de l'appareil tout en garantissant un plancher raisonnable.
   Future<void> resetBrightness();
 
   /// Récupère la luminosité actuelle de l'écran.
@@ -23,6 +27,9 @@ abstract class ScreenBrightnessService {
 
 /// Implémentation réelle avec le plugin ScreenBrightness pour Android / iOS avec fallback sécurisé.
 class DefaultScreenBrightnessService implements ScreenBrightnessService {
+  /// Niveau de luminosité raisonnable et lisible pour l'affichage de l'optotype
+  static const double reasonableBrightnessLevel = 0.75;
+
   double _savedBrightness = 0.8;
   bool _initialized = false;
   bool _isModified = false;
@@ -64,15 +71,31 @@ class DefaultScreenBrightnessService implements ScreenBrightnessService {
   }
 
   @override
+  Future<void> setReasonableBrightness() async {
+    try {
+      await initialize();
+      await ScreenBrightness().setScreenBrightness(reasonableBrightnessLevel);
+      _isModified = true;
+    } catch (e) {
+      debugPrint('ScreenBrightness setReasonableBrightness error: $e');
+    }
+  }
+
+  @override
   Future<void> resetBrightness() async {
     if (!_isModified && !_initialized) return;
     try {
-      await ScreenBrightness().resetScreenBrightness();
+      // Pour éviter que la luminosité ne chute trop bas (écran noir ou illisible),
+      // elle s'arrête au moins à un niveau raisonnable (0.75).
+      final target = _savedBrightness < reasonableBrightnessLevel
+          ? reasonableBrightnessLevel
+          : _savedBrightness;
+      await ScreenBrightness().setScreenBrightness(target);
       _isModified = false;
     } catch (e) {
       debugPrint('ScreenBrightness resetBrightness error: $e');
       try {
-        await ScreenBrightness().setScreenBrightness(_savedBrightness);
+        await ScreenBrightness().setScreenBrightness(reasonableBrightnessLevel);
         _isModified = false;
       } catch (fallbackErr) {
         debugPrint('ScreenBrightness reset fallback error: $fallbackErr');

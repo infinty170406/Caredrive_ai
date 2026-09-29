@@ -1,10 +1,10 @@
 import 'package:caredrive_ai/l10n/app_localizations.dart';
-import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../domain/entities/test_entities.dart';
+import '../providers/fatigue_provider.dart';
 import 'reading_speed_test_screen.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/caredrive_button.dart';
@@ -13,8 +13,7 @@ enum LandoltDirection { up, down, left, right }
 class ContrastAcuityTestScreen extends ConsumerStatefulWidget {
   final CffResult cffResult;
 
-  const ContrastAcuityTestScreen({Key? key, required this.cffResult})
-      : super(key: key);
+  const ContrastAcuityTestScreen({super.key, required this.cffResult});
 
   @override
   ConsumerState<ContrastAcuityTestScreen> createState() =>
@@ -86,6 +85,9 @@ class _ContrastAcuityTestScreenState
       totalTrials: _contrastLevels.length,
     );
 
+    // Enregistrer le résultat de l'Étape 2 dans le provider
+    ref.read(fatigueProvider.notifier).setContrastResult(contrastResult);
+
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => ReadingSpeedTestScreen(
@@ -128,12 +130,17 @@ class _ContrastAcuityTestScreenState
           children: [
             Image.asset('assets/images/logo.png', height: 30, fit: BoxFit.contain),
             const SizedBox(width: 10),
-            Text(AppLocalizations.of(context)!.contrasteLandolt,
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-                color: AppColors.primaryNavy,
+            Expanded(
+              child: Text(
+                AppLocalizations.of(context)!.contrasteLandolt,
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+                style: const TextStyle(
+                  fontFamily: 'Poppins',
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                  color: AppColors.primaryNavy,
+                ),
               ),
             ),
           ],
@@ -144,6 +151,32 @@ class _ContrastAcuityTestScreenState
           padding: const EdgeInsets.all(20.0),
           child: Column(
             children: [
+              // Step Indicator Badge
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryNavy.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.contrast_rounded, size: 16, color: AppColors.primaryNavy),
+                    SizedBox(width: 6),
+                    Text(
+                      'Étape 2/3 • Sensibilité au Contraste (Landolt)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primaryNavy,
+                        fontFamily: 'Poppins',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
               // Progress Bar
               Container(
                 padding: const EdgeInsets.all(16),
@@ -190,7 +223,7 @@ class _ContrastAcuityTestScreenState
                 ),
               ),
               const SizedBox(height: 16),
-              Text(
+              const Text(
                 'Indiquez la direction de l\'ouverture de l\'anneau de Landolt le plus rapidement possible.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
@@ -224,7 +257,7 @@ class _ContrastAcuityTestScreenState
                       child: CustomPaint(
                         size: const Size(120, 120),
                         painter: _LandoltRingPainter(
-                          color: Colors.white.withOpacity(contrastRatio),
+                          color: Colors.white.withValues(alpha: contrastRatio),
                         ),
                       ),
                     ),

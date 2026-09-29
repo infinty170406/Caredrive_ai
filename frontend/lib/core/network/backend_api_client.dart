@@ -65,8 +65,7 @@ class BackendApiClient {
 
   Future<bool> checkConnection() async {
     try {
-      final gatewayRoot = config.backendBaseUrl.replaceFirst(RegExp(r'/api/v1/?$'), '');
-      final uri = Uri.parse('$gatewayRoot/health');
+      final uri = Uri.parse(config.healthUrl);
       final request = await _client.getUrl(uri);
       final response = await request.close().timeout(const Duration(seconds: 4));
       return response.statusCode >= 200 && response.statusCode < 400;

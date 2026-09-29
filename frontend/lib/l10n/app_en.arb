@@ -71,6 +71,28 @@
   "agentDepisteurHabilite": "Authorized Screening Agent",
   "ouAvecVotreEMail": "or with your email",
   "ouiJeVois": "Yes, I see",
+  "jeVois": "I SEE",
+  "fiabiliteSuffisante": "Sufficient reliability",
+  "fiabilitePrudence": "Reliability to interpret with caution",
+  "testARefaire": "Test to be repeated",
+  "resultatVisuel": "Visual result",
+  "fiabiliteDuTest": "Test reliability",
+  "directionHaut": "UP",
+  "directionBas": "DOWN",
+  "directionGauche": "LEFT",
+  "directionDroite": "RIGHT",
+  "indiquezOrientationE": "Indicate the direction of the E:",
+  "testOeilDroitTermine": "Right eye test completed",
+  "transitionConsigneOeilGauche": "Now, cover your right eye and uncover your left eye.",
+  "jeSuisPretOeilGauche": "I'm ready — Start left eye",
+  "scoreOeilDroitEnregistre": "Right Eye Score: {score} / 30 (recorded)",
+  "@scoreOeilDroitEnregistre": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      }
+    }
+  },
   "continuerAvecGoogle": "Continue with Google",
   "touchezChaqueGarantiesDeSecuriteCiDessousPour": "Tap each security guarantee below to see how it works:",
   "exigencesDuMotDePasse": "Password requirements",
@@ -93,7 +115,7 @@
   "caredriveAi": "CareDrive-AI",
   "normeP2AddOdg": "Standard P2 (ADD ODG)",
   "effacerLesDonneesLocales": "Clear Local Data",
-  "continuer": "Continue",
+  "continuer": "Next",
   "fixezLaCroixRougeCentrale": "ATTACH THE CENTRAL RED CROSS",
   "effacer": "Clear",
   "retourAuTableauDeBord1": "Back to dashboard",
@@ -974,6 +996,34 @@
   "@erreurLorsDuTelechargement": {
     "placeholders": {
       "error": {
+        "type": "String"
+      }
+    }
+  },
+  "positionDeFixation": "Fixation position",
+  "fixezLaCroixRougeCoinEcran": "Fixate on the red cross that will appear in the corner of the screen.",
+  "epreuveAcuiteVisuelleIa": "AI Visual Acuity Test",
+  "testAcuiteFormat": "Acuity Test : {eye}",
+  "@testAcuiteFormat": {
+    "placeholders": {
+      "eye": {
+        "type": "String"
+      }
+    }
+  },
+  "prononcezLaLettreAHauteVoix": "Pronounce the letter out loud",
+  "reculezJusquaCm": "Step back to {dist} cm",
+  "@reculezJusquaCm": {
+    "placeholders": {
+      "dist": {
+        "type": "String"
+      }
+    }
+  },
+  "expositionEblouissementFormat": "Glare Exposure — {time}",
+  "@expositionEblouissementFormat": {
+    "placeholders": {
+      "time": {
         "type": "String"
       }
     }

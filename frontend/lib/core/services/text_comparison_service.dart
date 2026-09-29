@@ -62,6 +62,23 @@ class TextComparisonService {
     final cleanTargetWords = targetWordsData.map((e) => e['word'].toString()).toList();
     final cleanWhisperWords = _extractCleanWords(whisperTranscript);
 
+    if (cleanTargetWords.isEmpty || whisperTranscript.trim().isEmpty || cleanWhisperWords.isEmpty) {
+      final fullScreenText = cleanTargetWords.join(' ');
+      return TextComparisonResult(
+        screenText: fullScreenText,
+        whisperTranscript: whisperTranscript,
+        wordItems: const [],
+        extraSpokenWords: const [],
+        totalTargetWords: cleanTargetWords.length,
+        correctCount: 0,
+        missedCount: cleanTargetWords.length,
+        substitutedCount: 0,
+        accuracyPercentage: 0.0,
+        wordsPerMinute: 0.0,
+        fluencyScore: 0.0,
+      );
+    }
+
     final normalizedTargets = cleanTargetWords.map(_normalizeWord).toList();
     final normalizedWhisper = cleanWhisperWords.map(_normalizeWord).toList();
 
@@ -194,9 +211,13 @@ class TextComparisonService {
   }
 
   static bool _areWordsMatching(String w1, String w2) {
+    if (w1.isEmpty || w2.isEmpty) return false;
     if (w1 == w2) return true;
-    if (w1.length > 3 && w2.length > 3 && (w1.startsWith(w2) || w2.startsWith(w1))) return true;
-    return _similarityScore(w1, w2) >= 0.75;
+    if (w1.length <= 2 || w2.length <= 2) return false;
+    if (w1.startsWith(w2) || w2.startsWith(w1)) {
+      return w1.length - w2.length < 3;
+    }
+    return _similarityScore(w1, w2) >= 0.8;
   }
 
   static double _similarityScore(String s1, String s2) {

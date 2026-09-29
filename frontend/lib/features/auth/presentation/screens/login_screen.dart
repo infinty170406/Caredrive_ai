@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,8 @@ import '../../../../core/services/firebase_auth_service.dart';
 import '../../../../core/services/firestore_service.dart';
 import '../../../profile/presentation/providers/profile_provider.dart';
 import '../../../vision_test/presentation/providers/test_session_provider.dart';
+import '../../../vision_test/presentation/providers/test_history_provider.dart';
+import '../../../vision_test/domain/entities/driver_candidate.dart';
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -71,17 +74,43 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         password: password,
       );
 
-      final uid = userCred.user?.uid ?? 'guest_user';
+      final uid = userCred.user!.uid;
       final loadedProfile = await FirestoreService().loadOrCreateUserProfile(
         uid: uid,
         email: email,
-        fallbackName: userCred.user?.displayName,
+        fallbackName: userCred.user!.displayName,
         authProvider: 'email_password',
       );
 
       if (mounted) {
         ref.read(testSessionProvider.notifier).resetSession();
         ref.read(userProfileProvider.notifier).setProfile(loadedProfile);
+
+        // Auto-register a DriverCandidate from the user profile so
+        // attestations/certificates screens find a default candidate.
+        final names = loadedProfile.name.split(RegExp(r'\s+'));
+        final firstName = names.isNotEmpty ? names.first : '';
+        final lastName = names.length > 1 ? names.sublist(1).join(' ') : '';
+        final candidate = DriverCandidate(
+          id: 'AUTO-${DateTime.now().millisecondsSinceEpoch}',
+          nationalId: '',
+          firstName: firstName,
+          lastName: lastName,
+          birthDate: loadedProfile.birthDate ?? DateTime(1995, 1, 1),
+          gender: (loadedProfile.gender.name.startsWith('f')) ? 'F' : 'M',
+          phoneNumber: loadedProfile.phone ?? '',
+          region: '',
+          drivingLicenseNumber: '',
+          licenseClassTargeted: LicenseClass.b,
+        );
+        ref.read(candidateProvider.notifier).register(candidate);
+
+        unawaited(
+          ref.read(testHistoryProvider.notifier).loadFromFirestore(
+            uid: uid,
+            email: email,
+          ),
+        );
         context.go('/dashboard');
       }
     } catch (e) {
@@ -122,6 +151,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         if (mounted) {
           ref.read(testSessionProvider.notifier).resetSession();
           ref.read(userProfileProvider.notifier).setProfile(loadedProfile);
+
+          final names = loadedProfile.name.split(RegExp(r'\s+'));
+          final firstName = names.isNotEmpty ? names.first : '';
+          final lastName = names.length > 1 ? names.sublist(1).join(' ') : '';
+          final candidate = DriverCandidate(
+            id: 'AUTO-${DateTime.now().millisecondsSinceEpoch}',
+            nationalId: '',
+            firstName: firstName,
+            lastName: lastName,
+            birthDate: loadedProfile.birthDate ?? DateTime(1995, 1, 1),
+            gender: (loadedProfile.gender.name.startsWith('f')) ? 'F' : 'M',
+            phoneNumber: loadedProfile.phone ?? '',
+            region: '',
+            drivingLicenseNumber: '',
+            licenseClassTargeted: LicenseClass.b,
+          );
+          ref.read(candidateProvider.notifier).register(candidate);
+
+          unawaited(
+            ref.read(testHistoryProvider.notifier).loadFromFirestore(
+              uid: user.uid,
+              email: email,
+            ),
+          );
           context.go('/dashboard');
         }
       } else {
@@ -171,7 +224,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       },
                     ),
                     Text(AppLocalizations.of(context)!.connexionEspaceConducteur,
-                      style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
+                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
                     ),
                   ],
                 ),
@@ -216,7 +269,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               const SizedBox(height: 8),
                               Text(AppLocalizations.of(context)!.bienvenueSurCaredriveAi,
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
+                                style: const TextStyle(
                                   fontSize: 20,
                                   fontWeight: FontWeight.bold,
                                   color: AppColors.primaryNavy,
@@ -247,7 +300,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   ),
                                 ),
                                 label: Text(AppLocalizations.of(context)!.continuerAvecGoogle,
-                                  style: TextStyle(
+                                  style: const TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w600,
                                     color: AppColors.onSurface,
@@ -374,12 +427,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Text(AppLocalizations.of(context)!.nouveauConducteur,
-                                    style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                                    style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
                                   ),
                                   GestureDetector(
                                     onTap: () => context.push('/create-profile'),
                                     child: Text(AppLocalizations.of(context)!.creerUnProfil,
-                                      style: TextStyle(
+                                      style: const TextStyle(
                                         color: AppColors.primary,
                                         fontWeight: FontWeight.bold,
                                         fontSize: 13,

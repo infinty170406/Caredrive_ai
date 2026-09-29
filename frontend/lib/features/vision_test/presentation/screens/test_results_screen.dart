@@ -1,17 +1,20 @@
 import 'package:caredrive_ai/l10n/app_localizations.dart';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:open_filex/open_filex.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/ai/gemini_service.dart';
-import '../../../../core/config/app_config.dart';
+import '../../../../core/ai/screening_explanation_models.dart';
+import '../../../../core/ai/gemini_screening_service.dart';
+import '../../../../core/ai/deterministic_screening_explainer.dart';
+import '../widgets/patient_explanation_widget.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/services/firestore_service.dart';
 import '../../../../core/widgets/caredrive_button.dart';
 import '../../domain/entities/driver_candidate.dart';
 import '../../domain/entities/test_entities.dart';
 import '../../domain/services/scoring_engine.dart';
-import '../../data/pdf/vision_report_generator.dart';
-import '../providers/screening_context_provider.dart';
 import '../providers/screening_verdict_provider.dart';
 import '../providers/test_session_provider.dart';
 import '../providers/test_history_provider.dart';
@@ -29,34 +32,33 @@ class TestResultsScreen extends ConsumerStatefulWidget {
 }
 
 class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
-  bool _exportingPdf = false;
-  GeminiAnalysisResult? _geminiResult;
+  ScreeningExplanationResponse? _screeningExplanation;
   bool _loadingAI = false;
+  late final String _sessionId;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _saveToHistory();
-      _loadGeminiAnalysis();
+    _sessionId = 'SESSION-${DateTime.now().microsecondsSinceEpoch}-'
+        '${Random.secure().nextInt(0x7fffffff)}';
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _saveToHistory();
+      await _loadGeminiAnalysis();
     });
   }
 
-  void _saveToHistory() {
+  Future<void> _saveToHistory() async {
     final session = ref.read(testSessionProvider);
     if (session.letterTestsOD.isEmpty && session.letterTestsOG.isEmpty) return;
 
-    final profile = ref.read(userProfileProvider);
+    final profileState = ref.read(userProfileProvider);
+    final profile = profileState.profile;
     final candidate = ref.read(candidateProvider);
     final verdict = ref.read(screeningVerdictProvider);
     final status = verdict.items.isEmpty ? session.aptitude : verdict.status;
 
-    // Signature unique et déterministe de la session courante (évite les doublons)
-    final sessionSig = '${session.letterSequenceOD.join()}_${session.letterSequenceOG.join()}';
-    final sessionId = 'SESSION-${sessionSig.hashCode.abs()}';
-
     final historyItem = TestHistoryItem(
-      id: sessionId,
+      id: _sessionId,
       userEmail: profile?.email ?? '',
       date: DateTime.now(),
       candidateName: candidate?.fullName.isNotEmpty == true
@@ -73,16 +75,172 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
 
     ref.read(testHistoryProvider.notifier).addHistoryItem(historyItem);
     ref.read(fatigueProvider.notifier).markInitialTestFinished();
+
+    // Synchronisation automatique dans Firebase Firestore
+    try {
+      final safeCandidate = candidate ??
+          DriverCandidate(
+            id: 'CD-${_sessionId.hashCode.abs()}',
+            nationalId: 'CNI-${_sessionId.hashCode.abs() % 1000000}',
+            firstName: '',
+            lastName: profile?.name ?? 'Patient (Candidat)',
+            birthDate: profile?.birthDate ?? DateTime(1995, 1, 1),
+            gender: profile?.gender == Gender.homme ? 'M' : 'F',
+            phoneNumber: profile?.phone ?? '',
+            region: 'Centre',
+            drivingLicenseNumber: '',
+            licenseClassTargeted: session.licenseClass,
+            hasSpectaclesCorrection: false,
+          );
+
+      final safeVerdict = verdict.items.isEmpty
+          ? AptitudeVerdict(status: status, items: const [], needsCorrection: false)
+          : verdict;
+
+      await FirestoreService().saveScreeningSession(
+        sessionId: _sessionId,
+        candidate: safeCandidate,
+        session: session,
+        verdict: safeVerdict,
+        userEmail: profile?.email,
+      );
+    } catch (e) {
+      debugPrint('[TestResultsScreen] Erreur sauvegarde session Firestore: $e');
+    }
   }
 
-  Future<void> _loadGeminiAnalysis() async {
-    final session = ref.read(testSessionProvider);
-    final profile = ref.read(userProfileProvider);
-    final profileAge = profile?.age ?? 30;
-    final birthYear = DateTime.now().year - profileAge;
-    final birthDate = profile != null ? DateTime(birthYear, 1, 1) : DateTime(1994, 5, 20);
+  ScreeningExplanationInput _buildExplanationInput({
+    required TestSession session,
+    required AptitudeVerdict verdict,
+    required DriverCandidate candidate,
+    required int age,
+    required ExplanationDetailLevel detailLevel,
+    required String language,
+  }) {
+    final performedTests = <PerformedTestInput>[];
+    final unperformedTests = <String>[];
 
-    final candidate = ref.read(candidateProvider) ??
+    // Acuité visuelle
+    final hasAcuity = session.letterTestsOD.isNotEmpty || session.letterTestsOG.isNotEmpty;
+    if (hasAcuity) {
+      final od = session.scoreOD;
+      final og = session.scoreOG;
+      final passed = od >= 5.0 && og >= 5.0;
+      performedTests.add(
+        PerformedTestInput(
+          testType: 'visual_acuity',
+          passed: passed,
+          threshold: '>= 5/10 binoculaire',
+          metrics: {'od': od, 'og': og},
+        ),
+      );
+    } else {
+      unperformedTests.add('visual_acuity');
+    }
+
+    // Vision des couleurs
+    if (session.colorVisionResults.isNotEmpty) {
+      performedTests.add(
+        PerformedTestInput(
+          testType: 'color_vision',
+          passed: session.colorVisionScore >= 7,
+          threshold: 'Distinction feux tricolores (>= 70%)',
+          metrics: {
+            'correct': session.colorVisionCorrectCount,
+            'total': session.colorVisionResults.length,
+          },
+        ),
+      );
+    } else {
+      unperformedTests.add('color_vision');
+    }
+
+    // Champ visuel
+    if (session.visualFieldOD != null || session.visualFieldOG != null) {
+      final horizCoverage = (session.visualFieldOD?.horizontalExtentDeg ??
+              session.visualFieldOG?.horizontalExtentDeg ??
+              120)
+          .toDouble();
+      performedTests.add(
+        PerformedTestInput(
+          testType: 'visual_field',
+          passed: horizCoverage >= 120.0,
+          threshold: '>= 120° horizontal',
+          metrics: {'horizontalCoverage': horizCoverage},
+        ),
+      );
+    } else {
+      unperformedTests.add('visual_field');
+    }
+
+    // Éblouissement
+    if (session.meanRecoveryTimeSeconds != null) {
+      performedTests.add(
+        PerformedTestInput(
+          testType: 'glare_recovery',
+          passed: session.meanRecoveryTimeSeconds! <= 10.0,
+          threshold: '<= 10 secondes',
+          metrics: {'recoverySeconds': session.meanRecoveryTimeSeconds!},
+        ),
+      );
+    } else {
+      unperformedTests.add('glare_recovery');
+    }
+
+    // Vision de près
+    if (session.nearVisionOD != null || session.nearVisionOG != null) {
+      final passed = (session.nearVisionOD?.parinaud2Read == true) ||
+          (session.nearVisionOG?.parinaud2Read == true);
+      performedTests.add(
+        PerformedTestInput(
+          testType: 'near_vision',
+          passed: passed,
+          threshold: 'Lecture des instruments de bord (Parinaud 2)',
+          metrics: {
+            'odPassed': session.nearVisionOD?.parinaud2Read ?? false,
+            'ogPassed': session.nearVisionOG?.parinaud2Read ?? false,
+          },
+        ),
+      );
+    }
+
+    return ScreeningExplanationInput(
+      sessionId: _sessionId,
+      verdictStatus: verdict.status.name.toUpperCase(),
+      overallScore: session.overallScore,
+      licenseClass: candidate.licenseClassTargeted.code,
+      hasSpectaclesCorrection: candidate.hasSpectaclesCorrection,
+      age: age,
+      gender: candidate.gender == 'M' ? 'Homme' : 'Femme',
+      language: language,
+      detailLevel: detailLevel,
+      performedTests: performedTests,
+      unperformedTests: unperformedTests,
+      reliability: ReliabilityInput(
+        cheatWarningsCount: session.cheatWarningsTriggered,
+      ),
+    );
+  }
+
+  Future<void> _loadGeminiAnalysis({
+    ExplanationDetailLevel detailLevel = ExplanationDetailLevel.short,
+    String language = 'fr',
+  }) async {
+    final session = ref.read(testSessionProvider);
+    final profileState = ref.read(userProfileProvider);
+    final profile = profileState.profile;
+    final existingCandidate = ref.read(candidateProvider);
+
+    final int candidateAge = existingCandidate?.birthDate != null
+        ? GeminiService.calculateAge(existingCandidate!.birthDate)
+        : (profile?.birthDate != null
+            ? GeminiService.calculateAge(profile!.birthDate!)
+            : (profile?.age ?? 30));
+
+    final birthDate = existingCandidate?.birthDate ??
+        (profile?.birthDate ?? DateTime(DateTime.now().year - candidateAge, 1, 1));
+
+    final candidate = existingCandidate ??
         DriverCandidate(
           id: 'CD-001',
           nationalId: '109823471',
@@ -98,23 +256,26 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
         );
     final verdict = ref.read(screeningVerdictProvider);
 
-    // Calcul du sessionId dynamique unique de la session
-    final sessionSig = '${session.letterSequenceOD.join()}_${session.letterSequenceOG.join()}';
-    final sessionId = 'SESSION-${sessionSig.hashCode.abs()}';
-    final appConfig = ref.read(appConfigProvider);
-
     setState(() => _loadingAI = true);
     try {
-      final geminiService = GeminiService(baseUrl: appConfig.screeningsUrl);
-      final result = await geminiService.fetchBackendAnalysisReport(
-        sessionId: sessionId,
-        statusLabel: verdict.statusLabel,
-        age: profileAge,
-        gender: candidate.gender,
+      final input = _buildExplanationInput(
+        session: session,
+        verdict: verdict,
+        candidate: candidate,
+        age: candidateAge,
+        detailLevel: detailLevel,
+        language: language,
       );
+
+      final geminiScreeningService = GeminiScreeningService();
+      final explanation = await geminiScreeningService.explainScreening(
+        input: input,
+        userId: candidate.id,
+      );
+
       if (mounted) {
         setState(() {
-          _geminiResult = result;
+          _screeningExplanation = explanation;
           _loadingAI = false;
         });
       }
@@ -125,42 +286,19 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
   }
 
   Future<void> _exportPdf() async {
-    if (_exportingPdf) return;
-    setState(() => _exportingPdf = true);
-
-    try {
-      final session = ref.read(testSessionProvider);
-      final candidate = ref.read(candidateProvider);
-      final verdict = ref.read(screeningVerdictProvider);
-      final contextInfo = ref.read(screeningContextProvider);
-
-      if (candidate == null || verdict.items.isEmpty) {
-        _showMessage(AppLocalizations.of(context)!.sessionIncompleteExportMessage);
-        return;
-      }
-
-      if (!mounted) return;
-      context.push('/certificat-pdf');
-    } catch (e) {
-      if (mounted) _showMessage('Échec de l\'export PDF : $e');
-    } finally {
-      if (mounted) setState(() => _exportingPdf = false);
-    }
-  }
-
-  void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-    );
+    context.push('/certificat-pdf');
   }
 
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(testSessionProvider);
-    final profile = ref.watch(userProfileProvider);
+    final profileState = ref.watch(userProfileProvider);
+    final profile = profileState.profile;
     final candidate = ref.watch(candidateProvider);
-    final verdict = ref.watch(screeningVerdictProvider);
+    final baseVerdict = ref.watch(screeningVerdictProvider);
+    final l10n = AppLocalizations.of(context)!;
+    final verdict = baseVerdict;
     final status = verdict.items.isEmpty ? session.aptitude : verdict.status;
 
     final score = session.overallScore;
@@ -170,7 +308,11 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
             ? const Color(0xFFF1C40F)
             : AppColors.error;
 
-    final statusLabel = status == AptitudeStatus.apte ? AppLocalizations.of(context)!.statutApteUpper : (status == AptitudeStatus.conditionnel ? AppLocalizations.of(context)!.statutConditionnelUpper : AppLocalizations.of(context)!.statutInapteUpper);
+    final statusLabel = status == AptitudeStatus.apte
+        ? l10n.statutApteUpper
+        : (status == AptitudeStatus.conditionnel
+            ? l10n.statutConditionnelUpper
+            : l10n.statutInapteUpper);
 
     final statusIcon = status == AptitudeStatus.apte
         ? Icons.check_circle
@@ -198,7 +340,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
           onPressed: () => context.go('/dashboard'),
         ),
         title: Text(AppLocalizations.of(context)!.caredriveAi,
-          style: TextStyle(
+          style: const TextStyle(
               fontWeight: FontWeight.bold, color: AppColors.primary),
         ),
         actions: [
@@ -326,15 +468,9 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
-                onPressed: _exportingPdf ? null : _exportPdf,
-                icon: _exportingPdf
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.download),
-                label: Text(_exportingPdf ? AppLocalizations.of(context)!.generationDuRapportProgress : AppLocalizations.of(context)!.telechargerLeRapportPdfButton),
+                onPressed: _exportPdf,
+                icon: const Icon(Icons.picture_as_pdf_rounded),
+                label: Text(AppLocalizations.of(context)!.telechargerLeRapportPdfButton),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.primary,
                   side: const BorderSide(color: AppColors.primary),
@@ -351,7 +487,13 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: () {},
+                  onPressed: () async {
+                    const facebookUrl = 'https://www.facebook.com/share/1Bw5j5WQcp/';
+                    final uri = Uri.parse(facebookUrl);
+                    if (await canLaunchUrl(uri)) {
+                      await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    }
+                  },
                   icon: const Icon(Icons.local_hospital),
                   label: Text(AppLocalizations.of(context)!.trouverUnMedecin),
                   style: OutlinedButton.styleFrom(
@@ -404,7 +546,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
           onPressed: () => context.go('/dashboard'),
         ),
         title: Text(AppLocalizations.of(context)!.caredriveAi,
-          style: TextStyle(
+          style: const TextStyle(
               fontWeight: FontWeight.bold, color: AppColors.primary),
         ),
         actions: [
@@ -471,14 +613,19 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text(AppLocalizations.of(context)!.verdictReglementaire,
-                style: Theme.of(context)
-                    .textTheme
-                    .titleMedium
-                    ?.copyWith(fontWeight: FontWeight.bold),
+              Expanded(
+                child: Text(
+                  AppLocalizations.of(context)!.verdictReglementaire,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.bold),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -487,7 +634,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
                   borderRadius: BorderRadius.circular(9999),
                 ),
                 child: Text(
-                  verdict.statusLabel,
+                  verdict.statusLabel(AppLocalizations.of(context)),
                   style: Theme.of(context)
                       .textTheme
                       .labelLarge
@@ -526,7 +673,7 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
           if (verdict.needsCorrection) ...[
             const SizedBox(height: 4),
             Text(
-              verdict.correctionMention,
+              verdict.correctionMention(AppLocalizations.of(context)),
               style: Theme.of(context)
                   .textTheme
                   .bodyMedium
@@ -648,171 +795,56 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
 
   Widget _buildAIAnalysis(BuildContext context, AptitudeStatus status) {
     final candidate = ref.watch(candidateProvider);
-    final profile = ref.watch(userProfileProvider);
-    final age = profile?.age ?? (candidate != null ? GeminiService.calculateAge(candidate.birthDate) : 30);
-    final gender = profile?.gender == Gender.homme ? 'Homme' : (profile?.gender == Gender.femme ? 'Femme' : 'Homme');
+    final profileState = ref.watch(userProfileProvider);
+    final profile = profileState.profile;
+    final session = ref.watch(testSessionProvider);
+    final verdict = ref.watch(screeningVerdictProvider);
 
-    if (_loadingAI) {
-      return Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: AppColors.primaryFixed.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.primaryFixedDim),
-        ),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 24,
-              height: 24,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
-            ),
-            SizedBox(width: 16),
-            Expanded(
-              child: Text(
-                AppLocalizations.of(context)!.generationDeLanalyseMedicaleClinique,
-                style: TextStyle(fontWeight: FontWeight.w500),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
+    final int candidateAge = candidate?.birthDate != null
+        ? GeminiService.calculateAge(candidate!.birthDate)
+        : (profile?.birthDate != null
+            ? GeminiService.calculateAge(profile!.birthDate!)
+            : (profile?.age ?? 30));
 
-    final result = _geminiResult ??
-        GeminiAnalysisResult.fallback(
-          status: status.label,
-          age: age,
-          gender: gender,
+    final birthDate = candidate?.birthDate ??
+        (profile?.birthDate ?? DateTime(DateTime.now().year - candidateAge, 1, 1));
+
+    final resolvedCandidate = candidate ??
+        DriverCandidate(
+          id: 'CD-001',
+          nationalId: '109823471',
+          firstName: '',
+          lastName: profile?.name ?? 'Patient (Candidat au Permis)',
+          birthDate: birthDate,
+          gender: profile?.gender == Gender.homme ? 'M' : 'F',
+          phoneNumber: profile?.phone ?? '+237 600 00 00 00',
+          region: 'Centre',
+          drivingLicenseNumber: 'CE-2026-B',
+          licenseClassTargeted: LicenseClass.b,
+          hasSpectaclesCorrection: false,
         );
 
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: AppColors.primaryFixed.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.primaryFixedDim),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.psychology, color: AppColors.primary, size: 30),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(AppLocalizations.of(context)!.analyseMedicaleClinique,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.onPrimaryFixedVariant,
-                      ),
-                ),
-              ),
-            ],
+    final explanation = _screeningExplanation ??
+        DeterministicScreeningExplainer.explain(
+          input: _buildExplanationInput(
+            session: session,
+            verdict: verdict,
+            candidate: resolvedCandidate,
+            age: candidateAge,
+            detailLevel: ExplanationDetailLevel.short,
+            language: Localizations.localeOf(context).languageCode,
           ),
-          const SizedBox(height: 12),
+        );
 
-          // ── Badges Âge & Sexe ──────────────────────────────
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              Chip(
-                avatar: const Icon(Icons.cake_outlined, size: 16),
-                label: Text(AppLocalizations.of(context)!.ageAns(age)),
-                backgroundColor: AppColors.surfaceContainerLowest,
-                side: BorderSide.none,
-                visualDensity: VisualDensity.compact,
-              ),
-              Chip(
-                avatar: const Icon(Icons.person_outline, size: 16),
-                label: Text(AppLocalizations.of(context)!.sexeFormat(gender)),
-                backgroundColor: AppColors.surfaceContainerLowest,
-                side: BorderSide.none,
-                visualDensity: VisualDensity.compact,
-              ),
-              if (candidate != null)
-                Chip(
-                  avatar: const Icon(Icons.drive_eta_outlined, size: 16),
-                  label: Text(AppLocalizations.of(context)!.permisFormat(candidate.licenseClassTargeted.code)),
-                  backgroundColor: AppColors.surfaceContainerLowest,
-                  side: BorderSide.none,
-                  visualDensity: VisualDensity.compact,
-                ),
-            ],
-          ),
-          const Divider(height: 24),
-
-          // ── 1. Synthèse Clinique ───────────────────────────
-          _buildAISection(
-            context,
-            title: AppLocalizations.of(context)!.syntheseCliniqueDepistage,
-            icon: Icons.medical_services_outlined,
-            content: result.clinicalSynthesis,
-          ),
-          const SizedBox(height: 14),
-
-          // ── 2. Facteurs Physio (Âge & Sexe) ───────────────
-          _buildAISection(
-            context,
-            title: AppLocalizations.of(context)!.impactPhysiologiqueAgeEtSexeTitle,
-            icon: Icons.biotech_outlined,
-            content: result.ageAndGenderInsights,
-          ),
-          const SizedBox(height: 14),
-
-          // ── 3. Recommandations ────────────────────────────
-          _buildAISection(
-            context,
-            title: AppLocalizations.of(context)!.recommandationsMedicalesTitle,
-            icon: Icons.assignment_turned_in_outlined,
-            content: result.recommendations,
-          ),
-          const SizedBox(height: 14),
-
-          // ── 4. Évaluation des Risques Routiers ───────────
-          _buildAISection(
-            context,
-            title: AppLocalizations.of(context)!.securiteEtRisquesRoutiersTitle,
-            icon: Icons.shield_outlined,
-            content: result.drivingRiskEvaluation,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAISection(
-    BuildContext context, {
-    required String title,
-    required IconData icon,
-    required String content,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: 18, color: AppColors.primary),
-            const SizedBox(width: 6),
-            Text(
-              title,
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
-                  ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Text(
-          content,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                height: 1.45,
-                color: AppColors.onSurface,
-              ),
-        ),
-      ],
+    return PatientExplanationWidget(
+      explanation: explanation,
+      session: session,
+      verdict: verdict,
+      candidate: resolvedCandidate,
+      isLoading: _loadingAI,
+      onExportPdf: _exportPdf,
+      onReloadExplanation: (level, lang) =>
+          _loadGeminiAnalysis(detailLevel: level, language: lang),
     );
   }
 
@@ -873,35 +905,119 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
   }
 
   Widget _buildEyeHeatmapCard(String title, VisualFieldResult result) {
-    final relColor = result.reliabilityLevel == ReliabilityLevel.excellent ||
-            result.reliabilityLevel == ReliabilityLevel.good
+    final status = result.reliabilityStatus;
+    final relColor = status == VisualFieldReliabilityStatus.reliable
         ? AppColors.success
-        : (result.reliabilityLevel == ReliabilityLevel.moderate
+        : (status == VisualFieldReliabilityStatus.caution
             ? const Color(0xFFF1C40F)
             : AppColors.error);
 
-    return Column(
-      children: [
-        Text(
-          title,
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-        ),
-        const SizedBox(height: 8),
-        VisualFieldHeatmapWidget(result: result, size: 220),
-        const SizedBox(height: 8),
-        Chip(
-          label: Text(AppLocalizations.of(context)!.fiabiliteLabelFormat(result.reliabilityLevel.label)),
-          backgroundColor: relColor.withValues(alpha: 0.15),
-          side: BorderSide(color: relColor),
-          labelStyle: TextStyle(color: relColor, fontWeight: FontWeight.bold, fontSize: 11),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'TR moyen : ${result.meanReactionTimeMs.toStringAsFixed(0)} ms · '
-          'Faux +: ${result.falsePositives} · Faux -: ${result.falseNegatives}',
-          style: const TextStyle(color: AppColors.onSurfaceVariant, fontSize: 11),
-        ),
-      ],
+    return Container(
+      width: 260,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.surfaceVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+          ),
+          const SizedBox(height: 8),
+          VisualFieldHeatmapWidget(result: result, size: 210),
+          const SizedBox(height: 12),
+
+          // Bloc 1 : RÉSULTAT VISUEL
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.outlineVariant.withValues(alpha: 0.3)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.remove_red_eye_outlined, size: 14, color: AppColors.primary),
+                    const SizedBox(width: 6),
+                    Text(
+                      AppLocalizations.of(context)!.resultatVisuel.toUpperCase(),
+                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.primary),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${result.horizontalExtentDeg}° horiz. / ±${result.verticalUpDeg}° vert.',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  '${result.stimuliSeen} / ${result.stimuliPresented} points perçus · TR : ${result.meanReactionTimeMs.toStringAsFixed(0)} ms',
+                  style: const TextStyle(fontSize: 11, color: AppColors.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+
+          // Bloc 2 : FIABILITÉ DU TEST
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: relColor.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: relColor.withValues(alpha: 0.4)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      status == VisualFieldReliabilityStatus.reliable
+                          ? Icons.check_circle_outline
+                          : (status == VisualFieldReliabilityStatus.caution
+                              ? Icons.help_outline
+                              : Icons.warning_amber_rounded),
+                      size: 14,
+                      color: relColor,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      AppLocalizations.of(context)!.fiabiliteDuTest.toUpperCase(),
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: relColor),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  status.label,
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: relColor),
+                ),
+                Text(
+                  'Pertes fix. : ${result.fixationLosses} · FP : ${result.falsePositives} · FN : ${result.falseNegatives}',
+                  style: const TextStyle(fontSize: 10, color: AppColors.onSurfaceVariant),
+                ),
+                if (!result.isReliable) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    AppLocalizations.of(context)!.testARefaire,
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: relColor),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 

@@ -52,10 +52,6 @@ dependencies {
     // Add the dependency for the Firebase Authentication library
     implementation("com.google.firebase:firebase-auth")
 
-    // Add the dependency for Firebase Analytics
-    implementation("com.google.firebase:firebase-analytics")
-
-    // Also add the dependency for the Google Play services library
-    implementation("com.google.android.gms:play-services-auth:21.3.0")
+    // Keep the app compatible with devices that do not expose Google Play services.
+    // Firebase Auth can still work without forcing the analytics / Phenotype stack.
 }
-

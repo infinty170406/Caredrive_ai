@@ -22,7 +22,8 @@ class ProfileScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final profile = ref.watch(userProfileProvider);
+    final profileState = ref.watch(userProfileProvider);
+    final profile = profileState.profile;
     final session = ref.watch(testSessionProvider);
     final candidate = ref.watch(candidateProvider);
     final tourStage = ref.watch(guidedTourProvider);
@@ -33,7 +34,7 @@ class ProfileScreen extends ConsumerWidget {
         backgroundColor: AppColors.background,
         appBar: AppBar(
           title: Text(AppLocalizations.of(context)!.monProfilMedical,
-            style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.bold),
+            style: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.bold),
           ),
           centerTitle: true,
         ),
@@ -52,7 +53,7 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 16),
                   Text(AppLocalizations.of(context)!.aucunProfilConducteurTrouve,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontFamily: 'Poppins',
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -100,7 +101,7 @@ class ProfileScreen extends ConsumerWidget {
             backgroundColor: AppColors.surface,
             elevation: 0,
             title: Text(AppLocalizations.of(context)!.monProfilConducteur,
-              style: TextStyle(
+              style: const TextStyle(
                 fontFamily: 'Poppins',
                 fontWeight: FontWeight.bold,
                 fontSize: 18,
@@ -218,10 +219,10 @@ class ProfileScreen extends ConsumerWidget {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.shield_outlined, size: 14, color: AppColors.mainBlue),
-                                  SizedBox(width: 4),
+                                  const Icon(Icons.shield_outlined, size: 14, color: AppColors.mainBlue),
+                                  const SizedBox(width: 4),
                                   Text(AppLocalizations.of(context)!.identiteIamValidee,
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold,
                                       color: AppColors.mainBlue,
@@ -284,11 +285,11 @@ class ProfileScreen extends ConsumerWidget {
                             Expanded(
                               child: Row(
                                 children: [
-                                  Icon(Icons.badge_outlined, color: AppColors.primaryNavy, size: 20),
-                                  SizedBox(width: 8),
+                                  const Icon(Icons.badge_outlined, color: AppColors.primaryNavy, size: 20),
+                                  const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(AppLocalizations.of(context)!.dossierMedicalIdentite,
-                                      style: TextStyle(
+                                      style: const TextStyle(
                                         fontFamily: 'Poppins',
                                         fontSize: 15,
                                         fontWeight: FontWeight.bold,
@@ -305,14 +306,14 @@ class ProfileScreen extends ConsumerWidget {
                               onTap: () => context.push('/enregistrement'),
                               borderRadius: BorderRadius.circular(8),
                               child: Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(Icons.edit_outlined, size: 16, color: AppColors.mainBlue),
-                                    SizedBox(width: 4),
+                                    const Icon(Icons.edit_outlined, size: 16, color: AppColors.mainBlue),
+                                    const SizedBox(width: 4),
                                     Text(AppLocalizations.of(context)!.modifier,
-                                      style: TextStyle(
+                                      style: const TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,
                                         color: AppColors.mainBlue,
@@ -351,11 +352,11 @@ class ProfileScreen extends ConsumerWidget {
                             Expanded(
                               child: Row(
                                 children: [
-                                  Icon(Icons.analytics_outlined, color: AppColors.mainBlue, size: 20),
-                                  SizedBox(width: 8),
+                                  const Icon(Icons.analytics_outlined, color: AppColors.mainBlue, size: 20),
+                                  const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(AppLocalizations.of(context)!.syntheseDesEvaluationsIa,
-                                      style: TextStyle(
+                                      style: const TextStyle(
                                         fontFamily: 'Poppins',
                                         fontSize: 15,
                                         fontWeight: FontWeight.bold,
@@ -372,7 +373,7 @@ class ProfileScreen extends ConsumerWidget {
                               TextButton.icon(
                                 onPressed: () => context.push('/certificat-medical'),
                                 icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
-                                label: Text(AppLocalizations.of(context)!.attestation, style: TextStyle(fontSize: 12)),
+                                label: Text(AppLocalizations.of(context)!.attestation, style: const TextStyle(fontSize: 12)),
                               ),
                           ],
                         ),

@@ -1,41 +1,45 @@
 import 'package:caredrive_ai/l10n/app_localizations.dart';
-import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../domain/entities/test_entities.dart';
+import '../providers/fatigue_provider.dart';
 import 'contrast_acuity_test_screen.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/caredrive_button.dart';
+
 class CffTestScreen extends ConsumerStatefulWidget {
   static const String routeName = '/cff-test';
 
-  const CffTestScreen({Key? key}) : super(key: key);
+  const CffTestScreen({super.key});
 
   @override
   ConsumerState<CffTestScreen> createState() => _CffTestScreenState();
 }
 
-class _CffTestScreenState extends ConsumerState<CffTestScreen> {
+class _CffTestScreenState extends ConsumerState<CffTestScreen> with TickerProviderStateMixin {
   static const int _maxTrials = 3;
   int _currentTrial = 1;
 
   double _currentFrequencyHz = 60.0;
   final double _minFrequencyHz = 25.0;
-  final double _decrementStepHz = 1.0;
+  final double _decrementStepHz = 1.0; // 1 Hz par étape
 
   bool _isRunning = false;
   bool _isLightVisible = true;
-  Timer? _flickerTimer;
-  Timer? _stepTimer;
+  Ticker? _flickerTicker;
+  Ticker? _decrementTicker;
+  Duration _lastFlickerTime = Duration.zero;
+  Duration _lastDecrementTime = Duration.zero;
 
   final List<double> _trialResults = [];
   bool _trialFinished = false;
 
   @override
   void dispose() {
-    _flickerTimer?.cancel();
-    _stepTimer?.cancel();
+    _flickerTicker?.dispose();
+    _decrementTicker?.dispose();
     super.dispose();
   }
 
@@ -45,40 +49,65 @@ class _CffTestScreenState extends ConsumerState<CffTestScreen> {
       _trialFinished = false;
       _currentFrequencyHz = 60.0;
       _isLightVisible = true;
+      _lastFlickerTime = Duration.zero;
+      _lastDecrementTime = Duration.zero;
     });
 
-    _scheduleNextFlicker();
-
-    _stepTimer?.cancel();
-    _stepTimer = Timer.periodic(const Duration(milliseconds: 250), (timer) {
-      if (_currentFrequencyHz > _minFrequencyHz) {
-        setState(() {
-          _currentFrequencyHz -= _decrementStepHz;
-        });
-        _scheduleNextFlicker();
-      } else {
-        _stopTrial();
-      }
-    });
+    _startFlickerTicker();
+    _startDecrementTicker();
   }
 
-  void _scheduleNextFlicker() {
-    _flickerTimer?.cancel();
-    final halfPeriodMs = (1000 / (_currentFrequencyHz * 2)).round();
+  void _startFlickerTicker() {
+    _flickerTicker?.dispose();
+    _flickerTicker = createTicker(_onFlickerTick)..start();
+  }
 
-    _flickerTimer = Timer(Duration(milliseconds: halfPeriodMs), () {
+  void _startDecrementTicker() {
+    _decrementTicker?.dispose();
+    _decrementTicker = createTicker(_onDecrementTick)..start();
+  }
+
+  void _onFlickerTick(Duration elapsed) {
+    if (!_isRunning) return;
+
+    final halfPeriodMs = (1000 / (_currentFrequencyHz * 2)).round();
+    final halfPeriod = Duration(milliseconds: halfPeriodMs);
+
+    if (elapsed - _lastFlickerTime >= halfPeriod) {
+      _lastFlickerTime = elapsed;
       if (mounted && _isRunning) {
         setState(() {
           _isLightVisible = !_isLightVisible;
         });
-        _scheduleNextFlicker();
       }
-    });
+    }
+  }
+
+  void _onDecrementTick(Duration elapsed) {
+    if (!_isRunning) return;
+
+    // Décrémenter la fréquence toutes les 250ms (4 Hz/s)
+    if (elapsed - _lastDecrementTime >= const Duration(milliseconds: 250)) {
+      _lastDecrementTime = elapsed;
+      if (_currentFrequencyHz > _minFrequencyHz) {
+        if (mounted) {
+          setState(() {
+            _currentFrequencyHz -= _decrementStepHz;
+          });
+        }
+      } else {
+        _stopTrial();
+      }
+    }
   }
 
   void _stopTrial() {
-    _flickerTimer?.cancel();
-    _stepTimer?.cancel();
+    _flickerTicker?.stop();
+    _decrementTicker?.stop();
+    _flickerTicker?.dispose();
+    _decrementTicker?.dispose();
+    _flickerTicker = null;
+    _decrementTicker = null;
 
     setState(() {
       _isRunning = false;
@@ -100,6 +129,9 @@ class _CffTestScreenState extends ConsumerState<CffTestScreen> {
         thresholdHz: meanThreshold,
         trialThresholds: _trialResults,
       );
+
+      // Enregistrer le résultat de l'Étape 1 dans le provider
+      ref.read(fatigueProvider.notifier).setCffResult(cffResult);
 
       Navigator.of(context).push(
         MaterialPageRoute(
@@ -124,12 +156,17 @@ class _CffTestScreenState extends ConsumerState<CffTestScreen> {
           children: [
             Image.asset('assets/images/logo.png', height: 30, fit: BoxFit.contain),
             const SizedBox(width: 10),
-            Text(AppLocalizations.of(context)!.fatigueVisuelleCff,
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-                color: AppColors.primaryNavy,
+            Expanded(
+              child: Text(
+                AppLocalizations.of(context)!.fatigueVisuelleCff,
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+                style: const TextStyle(
+                  fontFamily: 'Poppins',
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                  color: AppColors.primaryNavy,
+                ),
               ),
             ),
           ],
@@ -140,6 +177,32 @@ class _CffTestScreenState extends ConsumerState<CffTestScreen> {
           padding: const EdgeInsets.all(20.0),
           child: Column(
             children: [
+              // Step Indicator Badge
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryNavy.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.remove_red_eye_rounded, size: 16, color: AppColors.primaryNavy),
+                    SizedBox(width: 6),
+                    Text(
+                      'Étape 1/3 • Seuil CFF (Fusion Lumineuse)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primaryNavy,
+                        fontFamily: 'Poppins',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
               // Header Status Card
               Container(
                 padding: const EdgeInsets.all(16),
@@ -190,7 +253,7 @@ class _CffTestScreenState extends ConsumerState<CffTestScreen> {
               const SizedBox(height: 16),
               Text(AppLocalizations.of(context)!.observezLeDisqueCiDessousDesQueLa,
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   color: AppColors.textDark,
                   fontSize: 14,
                   height: 1.4,
@@ -269,7 +332,7 @@ class _CffTestScreenState extends ConsumerState<CffTestScreen> {
                   child: ElevatedButton.icon(
                     onPressed: _stopTrial,
                     icon: const Icon(Icons.flash_on_rounded, color: Colors.black),
-                    label: Text(
+                    label: const Text(
                       'J\'aperçois le Clignotement !',
                       style: TextStyle(
                         fontSize: 18,

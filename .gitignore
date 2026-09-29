@@ -21,3 +21,9 @@
 "nouveau dossier"
 .DS_Store
 *.log
+
+# Environment & Private Keys
+.env
+*.env
+!.env.example
+

@@ -8,8 +8,8 @@ import '../../../profile/presentation/providers/profile_provider.dart';
 import '../../../vision_test/presentation/providers/screening_verdict_provider.dart';
 import '../../../vision_test/presentation/providers/test_session_provider.dart';
 import '../../../vision_test/presentation/providers/fatigue_provider.dart';
-import '../../../vision_test/presentation/screens/cff_test_screen.dart';
 import '../../../vision_test/presentation/screens/consent_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/settings_provider.dart';
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -18,13 +18,14 @@ class SettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final profile = ref.watch(userProfileProvider);
+    final profileState = ref.watch(userProfileProvider);
+    final profile = profileState.profile;
     final settings = ref.watch(settingsProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: Text(AppLocalizations.of(context)!.parametres, style: TextStyle(fontWeight: FontWeight.bold)),
+        title: Text(AppLocalizations.of(context)!.parametres, style: const TextStyle(fontWeight: FontWeight.bold)),
         centerTitle: true,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
@@ -113,6 +114,17 @@ class SettingsScreen extends ConsumerWidget {
               subtitle: AppLocalizations.of(context)!.testCffContrasteVitesse,
               trailing: const Icon(Icons.chevron_right, color: AppColors.primary),
               onTap: () => context.push('/cff-test'),
+            ),
+            const SizedBox(height: 24),
+            _sectionTitle(context, 'Intelligence Artificielle (Mode Direct Firebase)'),
+            const SizedBox(height: 8),
+            _buildTile(
+              context,
+              icon: Icons.auto_awesome,
+              title: 'Clé API Google Gemini',
+              subtitle: 'Configurer votre clé Gemini gratuite pour l\'analyse clinique et vocale sans serveur',
+              trailing: const Icon(Icons.chevron_right, color: AppColors.primary),
+              onTap: () => _showGeminiApiKeyDialog(context),
             ),
             const SizedBox(height: 28),
             _sectionTitle(context, AppLocalizations.of(context)!.sectionCompteEtDonnees),
@@ -473,6 +485,90 @@ class SettingsScreen extends ConsumerWidget {
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
             child: Text(AppLocalizations.of(context)!.fermer),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showGeminiApiKeyDialog(BuildContext context) async {
+    final prefs = await SharedPreferences.getInstance();
+    final currentKey = prefs.getString('gemini_api_key') ?? '';
+    final controller = TextEditingController(text: currentKey);
+
+    if (!context.mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.auto_awesome, color: AppColors.primary),
+            SizedBox(width: 8),
+            Text('Clé API Google Gemini', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'En mode Firebase gratuit, configurez votre clé API Google Gemini (100% gratuite sur aistudio.google.com) pour obtenir des explications cliniques en direct et transcrire la voix sans microservice conteneurisé.',
+              style: TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: controller,
+              decoration: const InputDecoration(
+                labelText: 'Clé API Gemini (AIzaSy...)',
+                hintText: 'Collez votre clé API ici',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.key_rounded),
+              ),
+              obscureText: true,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Annuler'),
+          ),
+          if (currentKey.isNotEmpty)
+            TextButton(
+              onPressed: () async {
+                await prefs.remove('gemini_api_key');
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Clé API supprimée. Utilisation du fallback local déterministe.')),
+                  );
+                }
+              },
+              child: const Text('Supprimer', style: TextStyle(color: AppColors.error)),
+            ),
+          ElevatedButton(
+            onPressed: () async {
+              final newKey = controller.text.trim();
+              if (newKey.isNotEmpty) {
+                await prefs.setString('gemini_api_key', newKey);
+              } else {
+                await prefs.remove('gemini_api_key');
+              }
+              if (dialogContext.mounted) Navigator.pop(dialogContext);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(newKey.isNotEmpty ? 'Clé API Gemini enregistrée avec succès.' : 'Clé API réinitialisée.'),
+                    backgroundColor: AppColors.success,
+                  ),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Enregistrer'),
           ),
         ],
       ),

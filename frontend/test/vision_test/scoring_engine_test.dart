@@ -302,7 +302,7 @@ void main() {
       );
       expect(v.status, AptitudeStatus.apte);
       expect(v.isEligible, isTrue);
-      expect(v.statusLabel, 'APTE');
+      expect(v.statusLabel(), 'APTE');
     });
 
     test('mémoire de correction : mention réglementaire', () {
@@ -311,7 +311,7 @@ void main() {
         candidate: candidate(LicenseClass.b),
       );
       expect(v.needsCorrection, isTrue);
-      expect(v.correctionMention, contains('correction ophtalmique'));
+      expect(v.correctionMention(), contains('correction ophtalmique'));
     });
   });
 }

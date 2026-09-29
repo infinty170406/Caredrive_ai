@@ -14,6 +14,8 @@ class StimulusConfig {
   final int interStimulusDelayMs; // [500, 1100]
   final bool isFalsePositiveCheck;
   final bool isFalseNegativeCheck;
+  final bool isRepeat;
+  final String? originalPointId;
 
   const StimulusConfig({
     required this.id,
@@ -27,15 +29,64 @@ class StimulusConfig {
     required this.interStimulusDelayMs,
     this.isFalsePositiveCheck = false,
     this.isFalseNegativeCheck = false,
+    this.isRepeat = false,
+    this.originalPointId,
   });
+}
+
+/// Configuration centralisée et modifiable des stimuli du champ visuel
+/// calibrée pour une accessibilité optimale des conducteurs seniors.
+class VisualFieldStimulusSettings {
+  final int minDurationMs;
+  final int maxDurationMs;
+  final double minSizePx;
+  final double maxSizePx;
+  final double minIntensity;
+  final double maxIntensity;
+  final int minInterStimulusDelayMs;
+  final int maxInterStimulusDelayMs;
+  final int postStimulusResponseWindowMs;
+
+  const VisualFieldStimulusSettings({
+    this.minDurationMs = 250,
+    this.maxDurationMs = 350,
+    this.minSizePx = 18.0,
+    this.maxSizePx = 28.0,
+    this.minIntensity = 0.45,
+    this.maxIntensity = 1.0,
+    this.minInterStimulusDelayMs = 800,
+    this.maxInterStimulusDelayMs = 1300,
+    this.postStimulusResponseWindowMs = 700,
+  });
+
+  /// Profil adapté aux seniors (affichage plus long et stimulus plus large)
+  static const VisualFieldStimulusSettings seniorAccessible =
+      VisualFieldStimulusSettings();
+
+  /// Profil standard dynamique
+  static const VisualFieldStimulusSettings standardSpeed =
+      VisualFieldStimulusSettings(
+    minDurationMs: 200,
+    maxDurationMs: 280,
+    minSizePx: 14.0,
+    maxSizePx: 22.0,
+    minIntensity: 0.35,
+    maxIntensity: 1.0,
+    minInterStimulusDelayMs: 600,
+    maxInterStimulusDelayMs: 1100,
+    postStimulusResponseWindowMs: 500,
+  );
 }
 
 /// Générateur de stimuli visuels pour le protocole Melbourne Rapid Fields.
 class StimulusGenerator {
   final math.Random _random;
+  final VisualFieldStimulusSettings settings;
 
-  StimulusGenerator({math.Random? random})
-      : _random = random ?? math.Random();
+  StimulusGenerator({
+    math.Random? random,
+    this.settings = VisualFieldStimulusSettings.seniorAccessible,
+  }) : _random = random ?? math.Random();
 
   /// Génère la séquence de stimuli pour un coin de fixation spécifique.
   List<StimulusConfig> generateSequenceForCorner({
@@ -89,10 +140,18 @@ class StimulusGenerator {
 
     for (final pt in points) {
       counter++;
-      final duration = 150 + _random.nextInt(51); // 150 à 200 ms
-      final delay = 600 + _random.nextInt(501); // 600 à 1100 ms
-      final intensity = 0.3 + _random.nextDouble() * 0.7; // 0.3 à 1.0
-      final sizePx = 12.0 + _random.nextDouble() * 10.0; // 12 à 22 px
+      final duration = settings.minDurationMs +
+          (settings.maxDurationMs > settings.minDurationMs
+              ? _random.nextInt(settings.maxDurationMs - settings.minDurationMs + 1)
+              : 0);
+      final delay = settings.minInterStimulusDelayMs +
+          (settings.maxInterStimulusDelayMs > settings.minInterStimulusDelayMs
+              ? _random.nextInt(settings.maxInterStimulusDelayMs - settings.minInterStimulusDelayMs + 1)
+              : 0);
+      final intensity = settings.minIntensity +
+          _random.nextDouble() * (settings.maxIntensity - settings.minIntensity);
+      final sizePx = settings.minSizePx +
+          _random.nextDouble() * (settings.maxSizePx - settings.minSizePx);
 
       list.add(StimulusConfig(
         id: 'stim_${fixationCorner}_$counter',
@@ -116,8 +175,8 @@ class StimulusGenerator {
           fixationCorner: fixationCorner,
           intensity: 0,
           sizePx: 0,
-          durationMs: 180,
-          interStimulusDelayMs: 800,
+          durationMs: settings.minDurationMs,
+          interStimulusDelayMs: settings.minInterStimulusDelayMs,
           isFalsePositiveCheck: true,
         ));
       }
@@ -133,9 +192,9 @@ class StimulusGenerator {
           quadrant: targetPoint.quadrant,
           fixationCorner: fixationCorner,
           intensity: 1.0, // Luminance maximale
-          sizePx: 24.0,
-          durationMs: 200,
-          interStimulusDelayMs: 900,
+          sizePx: settings.maxSizePx,
+          durationMs: settings.maxDurationMs,
+          interStimulusDelayMs: settings.minInterStimulusDelayMs,
           isFalseNegativeCheck: true,
         ));
       }

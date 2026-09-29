@@ -46,7 +46,8 @@ class PronunciationDecisionEngine {
     }
 
     // Calcul de la confiance effective
-    final effectiveConfidence = asrConfidence > 0.0 ? asrConfidence : 0.85;
+    // Une confiance absente/égale à zéro n'est jamais transformée en certitude.
+    final effectiveConfidence = asrConfidence.clamp(0.0, 1.0).toDouble();
 
     if (effectiveConfidence >= minConfidenceThreshold) {
       if (kDebugMode) {

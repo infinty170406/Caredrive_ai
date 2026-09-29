@@ -9,8 +9,21 @@ import '../whisper_service.dart';
 ///
 /// Assure la coordination entre :
 /// 1. Moteur Primaire ASR (`speech_to_text` local natif)
-/// 2. Moteur Secondaire Fallback (Whisper ASR)
+/// 2. Moteur Secondaire Fallback (Whisper ASR via backend /ai/transcribe)
 /// 3. Normalisation & Moteur de décision déterministe (`PronunciationDecisionEngine`)
+///
+/// Flux de fallback :
+///   speech_to_text (natif)
+///         │
+///         ├── succès (confiance ≥ seuil) → décision acceptée
+///         │
+///         ├── échec / confiance insuffisante → WhisperService.transcribeAudio()
+///         │       │
+///         │       ├── succès → décision sur transcription Whisper
+///         │       │
+///         │       └── échec → AcuityVoiceResult.engineUnavailable (reconnaissance indisponible)
+///         │
+///         └── permission refusée / moteur indisponible → erreur explicite
 class SpeechOrchestrator {
   final SpeechService _speechService;
   final WhisperService _whisperService;
@@ -18,13 +31,16 @@ class SpeechOrchestrator {
 
   Timer? _listeningTimeoutTimer;
   bool _isOrchestrating = false;
+  int _recognitionGeneration = 0;
+  String? _lastAudioPath;
+  int _lastAudioDurationMs = 0;
 
   SpeechOrchestrator({
     SpeechService? speechService,
     WhisperService? whisperService,
     PronunciationDecisionEngine? decisionEngine,
   })  : _speechService = speechService ?? SpeechService(),
-        _whisperService = whisperService ?? WhisperService(),
+        _whisperService = whisperService ?? WhisperService(allowGeminiFallback: true),
         _decisionEngine = decisionEngine ?? const PronunciationDecisionEngine();
 
   SpeechStatus get status => _speechService.status;
@@ -54,37 +70,59 @@ class SpeechOrchestrator {
   /// Démarre une session d'écoute ultra-rapide pour une lettre isolée (SingleLetterRecognition).
   ///
   /// Émet les [AcuityVoiceResult] au fur et à mesure. Arrête l'écoute dès qu'une lettre fiable est validée.
+  /// En cas d'échec du STT natif, bascule automatiquement sur Whisper (backend /ai/transcribe).
   Future<void> startSingleLetterRecognition({
     required void Function(AcuityVoiceResult result) onResult,
     Duration listenFor = const Duration(seconds: 10),
+    String? audioPath,
+    int audioDurationMs = 0,
   }) async {
     if (_isOrchestrating) {
       await stop();
     }
     _isOrchestrating = true;
+    final generation = ++_recognitionGeneration;
+
+    // Stocke le chemin audio pour fallback Whisper potentiel
+    _lastAudioPath = audioPath;
+    _lastAudioDurationMs = audioDurationMs;
 
     // Assigne les callbacks AVANT de démarrer l'écoute
     _speechService.setCallbacks(
-      onResult: (recognizedWords, isFinal) {
-        if (!_isOrchestrating) return;
+      onResult: (recognizedWords, isFinal, confidence) async {
+        if (!_isOrchestrating || generation != _recognitionGeneration) return;
+
+        // Les hypothèses partielles changent fréquemment pour une lettre isolée.
+        // Seul le résultat final peut modifier le résultat clinique.
+        if (!isFinal) return;
 
         final decision = _decisionEngine.evaluate(
           rawText: recognizedWords,
-          asrConfidence: 0.90, // Moteur natif Android/iOS émet un score implicite haut
+          asrConfidence: confidence,
           engine: SpeechEngine.native,
           isFinal: isFinal,
         );
 
         if (decision.accepted) {
           if (kDebugMode) {
-            debugPrint('[ORCHESTRATOR] Lettre validée : ${decision.letter}. Arrêt immédiat.');
+            debugPrint('[ORCHESTRATOR] Lettre validée (natif) : ${decision.letter}. Arrêt immédiat.');
           }
-          stop();
+          _isOrchestrating = false;
+          _listeningTimeoutTimer?.cancel();
+          _speechService.stopListening();
           onResult(decision);
         } else {
           if (kDebugMode && isFinal) {
-            debugPrint('[ORCHESTRATOR] Résultat final ASR non validé : ${decision.reason}');
+            debugPrint('[ORCHESTRATOR] Résultat final ASR natif non validé : ${decision.reason}');
           }
+          if (_lastAudioPath != null) {
+            await _attemptWhisperFallback(onResult, generation);
+            return;
+          }
+          _isOrchestrating = false;
+          _listeningTimeoutTimer?.cancel();
+          _speechService.stopListening();
+          _uiOnError?.call(decision.reason ?? 'Lettre non valide', true);
           onResult(decision);
         }
       },
@@ -101,9 +139,15 @@ class SpeechOrchestrator {
 
     if (!success) {
       _isOrchestrating = false;
-      onResult(AcuityVoiceResult.engineUnavailable(
-        reason: _speechService.lastErrorMsg ?? 'Erreur d\'initialisation du moteur vocal',
-      ));
+      final errorReason = _speechService.lastErrorMsg ?? 'Erreur d\'initialisation du moteur vocal';
+      if (_lastAudioPath != null) {
+        await _attemptWhisperFallback(onResult, generation);
+      } else {
+        _uiOnError?.call(errorReason, true);
+        onResult(AcuityVoiceResult.engineUnavailable(
+          reason: errorReason,
+        ));
+      }
       return;
     }
 
@@ -116,11 +160,92 @@ class SpeechOrchestrator {
     });
   }
 
+  /// Tente la transcription via Whisper (backend) comme fallback.
+  Future<void> _attemptWhisperFallback(
+    void Function(AcuityVoiceResult result) onResult,
+    int generation,
+  ) async {
+    if (!_isOrchestrating || generation != _recognitionGeneration) return;
+    if (_lastAudioPath == null) return;
+
+    if (kDebugMode) {
+      debugPrint('[ORCHESTRATOR] Fallback Whisper activé pour : $_lastAudioPath');
+    }
+
+    try {
+      final whisperRes = await _whisperService.transcribeAudio(
+        audioPath: _lastAudioPath!,
+        durationMs: _lastAudioDurationMs,
+      );
+
+      if (!_isOrchestrating || generation != _recognitionGeneration) return;
+
+      if (whisperRes.isSuccess && whisperRes.transcript.trim().isNotEmpty) {
+        if (kDebugMode) {
+          debugPrint('[ORCHESTRATOR] Transcription Whisper: "${whisperRes.transcript}"');
+        }
+        final decision = _decisionEngine.evaluate(
+          rawText: whisperRes.transcript,
+          asrConfidence: whisperRes.confidence,
+          engine: SpeechEngine.whisper,
+          isFinal: true,
+        );
+
+        if (decision.accepted) {
+          if (kDebugMode) {
+            debugPrint('[ORCHESTRATOR] Lettre validée (Whisper fallback) : ${decision.letter}');
+          }
+          _isOrchestrating = false;
+          _listeningTimeoutTimer?.cancel();
+          _speechService.stopListening();
+          onResult(decision);
+        } else {
+          if (kDebugMode) {
+            debugPrint('[ORCHESTRATOR] Whisper fallback non validé : ${decision.reason}');
+          }
+          // Échec Whisper → état "reconnaissance indisponible"
+          _isOrchestrating = false;
+          _listeningTimeoutTimer?.cancel();
+          _speechService.stopListening();
+          onResult(AcuityVoiceResult.engineUnavailable(
+            reason: 'Reconnaissance vocale indisponible (natif + Whisper échoués). '
+                    'Veuillez utiliser la saisie tactile.',
+          ));
+        }
+      } else {
+        // Whisper a échoué (erreur réseau, serveur, audio vide, etc.)
+        if (kDebugMode) {
+          debugPrint('[ORCHESTRATOR] Whisper échec: ${whisperRes.error} (type: ${whisperRes.errorType})');
+        }
+        _isOrchestrating = false;
+        _listeningTimeoutTimer?.cancel();
+        _speechService.stopListening();
+        final fallbackError = whisperRes.error ?? 'Reconnaissance vocale indisponible. Veuillez utiliser la saisie tactile.';
+        _uiOnError?.call(fallbackError, true);
+        onResult(AcuityVoiceResult.engineUnavailable(
+          reason: fallbackError,
+        ));
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[ORCHESTRATOR] Exception Whisper fallback: $e');
+      }
+      _isOrchestrating = false;
+      _listeningTimeoutTimer?.cancel();
+      _speechService.stopListening();
+      final exceptionMessage = 'Erreur service de transcription: $e';
+      _uiOnError?.call(exceptionMessage, true);
+      onResult(AcuityVoiceResult.engineUnavailable(
+        reason: exceptionMessage,
+      ));
+    }
+  }
+
   /// Arrête immédiatement l'écoute vocale (sans annuler les résultats).
   Future<void> stop() async {
     _listeningTimeoutTimer?.cancel();
-    // Ne pas définir _isOrchestrating à false ici car le moteur ASR va générer
-    // un résultat final après le stop() que nous voulons traiter.
+    _isOrchestrating = false;
+    _recognitionGeneration++;
     await _speechService.stopListening();
   }
 
@@ -128,6 +253,7 @@ class SpeechOrchestrator {
   Future<void> cancel() async {
     _listeningTimeoutTimer?.cancel();
     _isOrchestrating = false;
+    _recognitionGeneration++;
     await _speechService.cancelListening();
   }
 

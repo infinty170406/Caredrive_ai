@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/ai/optotype_calculator.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/services/speech_service.dart';
 import '../../../../core/services/voice_alert.dart';
 import '../../../../core/widgets/ai_hud_header.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
@@ -55,16 +54,16 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
   ];
 
   final _voiceValidator = AcuityVoiceValidator();
-  bool _speechReady = false;
+  bool _voiceAvailable = false;
   bool _isListening = false;
+  bool _isTranscribing = false;
   String _spokenText = '';
-  Timer? _silenceTimer;
-  bool _speechFailed = false;
   String? _statusMessage;
 
   bool _testStarted = false;
   bool _interruptedDuringTest = false;
   bool _cheatWarningVisible = false;
+  bool _ogTransitionConfirmed = false;
 
   @override
   void initState() {
@@ -79,7 +78,7 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
           languageCode: Localizations.localeOf(context).languageCode,
         );
         if (mounted) {
-          _initSpeech();
+          _initVoiceCapture();
         }
       }
     });
@@ -88,7 +87,7 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _silenceTimer?.cancel();
+    _cheatWarningTimer?.cancel();
     _voiceValidator.dispose();
     VoiceAlert.stop();
     super.dispose();
@@ -99,7 +98,10 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
     final session = ref.read(testSessionProvider);
     if (state == AppLifecycleState.paused) {
       _voiceValidator.cancel();
-      setState(() => _isListening = false);
+      setState(() {
+        _isListening = false;
+        _isTranscribing = false;
+      });
       if (session.currentStatus == TestStatus.inProgress) {
         _interruptedDuringTest = true;
       }
@@ -108,11 +110,7 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
         _interruptedDuringTest = false;
         _emitRecadrageWarning();
       }
-      if (_speechFailed || !_speechReady) {
-        _initSpeech();
-      } else if (ref.read(settingsProvider).voiceValidation) {
-        _startListening();
-      }
+      if (!_voiceAvailable) _initVoiceCapture();
     }
   }
 
@@ -128,88 +126,66 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
 
   Timer? _cheatWarningTimer;
 
-  Future<void> _initSpeech() async {
+  Future<void> _initVoiceCapture() async {
     if (!mounted) return;
     setState(() {
-      _speechFailed = false;
-      _speechReady = false;
       _statusMessage = null;
     });
 
-    final success = await _voiceValidator.initialize(
-      onStatusChanged: (status) {
-        if (!mounted) return;
-        setState(() {
-          _isListening = status == SpeechStatus.listening;
-        });
-      },
-      onError: (errorMsg, permanent) {
-        if (!mounted) return;
-        debugPrint("[AcuityTestScreen] Erreur vocale: $errorMsg (permanent: $permanent)");
-        if (permanent ||
-            _voiceValidator.status == SpeechStatus.permissionDenied ||
-            _voiceValidator.status == SpeechStatus.permissionPermanentlyDenied ||
-            _voiceValidator.status == SpeechStatus.engineUnavailable) {
-          setState(() {
-            _isListening = false;
-            _speechFailed = true;
-            _statusMessage = errorMsg;
-          });
-        } else {
-          setState(() {
-            _isListening = false;
-            _spokenText = '';
-            _statusMessage = 'Rien entendu. Appuyez sur le micro pour réessayer.';
-          });
-        }
-      },
-    );
+    final success = await _voiceValidator.initialize();
 
     if (!mounted) return;
     setState(() {
-      _speechReady = success;
-      _speechFailed = !success;
+      _voiceAvailable = success;
       if (!success) {
-        _statusMessage = 'Erreur d\'initialisation du micro';
+        _statusMessage = 'Microphone non disponible. Autorisez-le puis réessayez.';
       }
     });
-
-    if (success && ref.read(settingsProvider).voiceValidation) {
-      _startListening();
-    }
   }
 
-  void _startListening() {
-    if (!_speechReady || _speechFailed) return;
-    final session = ref.read(testSessionProvider);
-    final targetLetter = session.currentLetter;
-
+  void _startVoiceCapture() {
+    if (!_voiceAvailable || _isListening || _isTranscribing) return;
     setState(() {
       _spokenText = '';
+      _statusMessage = null;
     });
 
-    _voiceValidator.listenForOptotypeResponse(
-      targetLetter: targetLetter,
-      onResultValidated: (result) {
-        if (!mounted) return;
-        if (result.recognizedText.isNotEmpty) {
-          setState(() => _spokenText = result.recognizedText.toUpperCase());
+    unawaited(_voiceValidator.captureSingleLetter(
+      onRecordingStarted: () {
+        if (mounted) setState(() => _isListening = true);
+      },
+      onProcessingStarted: () {
+        if (mounted) {
+          setState(() {
+            _isListening = false;
+            _isTranscribing = true;
+            _statusMessage = 'Analyse de votre réponse…';
+          });
         }
+      },
+      onResult: (result) {
+        if (!mounted) return;
+        setState(() {
+          _isListening = false;
+          _isTranscribing = false;
+          _spokenText = result.recognizedText.toUpperCase();
+          _statusMessage = result.accepted ? null : result.reason;
+        });
 
         if (result.accepted && result.letter != null) {
-          _voiceValidator.stop();
           _answer(result.letter!);
         }
       },
-    );
-
-    _silenceTimer?.cancel();
-    _silenceTimer = Timer(const Duration(seconds: 8), () {
-      if (!mounted) return;
-      if (_isListening) {
-        _voiceValidator.stop();
-      }
-    });
+      onError: (message) {
+        if (mounted) {
+          setState(() {
+            _isListening = false;
+            _isTranscribing = false;
+            _statusMessage = message;
+          });
+        }
+      },
+    ));
   }
 
 
@@ -228,6 +204,18 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
       HapticFeedback.mediumImpact();
     }
     _spokenText = '';
+
+    final sessionAfter = ref.read(testSessionProvider);
+    if (sessionAfter.currentEye == EyeSide.og && !_ogTransitionConfirmed && mounted) {
+      final l10n = AppLocalizations.of(context);
+      if (l10n != null) {
+        VoiceAlert.speak(
+          '${l10n.testOeilDroitTermine}. ${l10n.transitionConsigneOeilGauche}',
+          languageCode: Localizations.localeOf(context).languageCode,
+        );
+      }
+    }
+
     _checkNavigation();
   }
 
@@ -253,9 +241,6 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
 
       _answerInProgress = false;
 
-      if (ref.read(settingsProvider).voiceValidation) {
-        _startListening();
-      }
     });
   }
 
@@ -268,8 +253,14 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
     final eyeLabel = _eyeLabel(context, session.currentEye);
     final letter = session.currentLetter;
     final idx = session.currentLetterIndex;
-    final progress = (idx + 1) / 10;
+    // Progression sur le nombre total d'optotypes (30 = 10 niveaux × 3 essais)
+    const totalOptotypes = kTotalOptotypesPerEye;
+    final progress = (idx + 1) / totalOptotypes;
     final fontSize = _fontSizeForIndex(idx, contextInfo);
+
+    final showEyeTransition = session.currentEye == EyeSide.og &&
+        session.letterTestsOD.isNotEmpty &&
+        !_ogTransitionConfirmed;
 
     return Stack(
       children: [
@@ -278,12 +269,23 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
           body: SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                if (constraints.maxHeight < 550) {
+                if (constraints.maxHeight < 680) {
                   return SingleChildScrollView(
                     child: Column(
                       children: [
-                        _buildTopBar(context, eyeLabel, progress),
-                        _buildInstruction(context, eyeLabel, session.currentEye, settings),
+                        _buildTopBar(
+                          context,
+                          eyeLabel,
+                          progress,
+                          isTumblingE: ['↑', '↓', '←', '→'].contains(letter),
+                        ),
+                        _buildInstruction(
+                          context,
+                          eyeLabel,
+                          session.currentEye,
+                          settings,
+                          isTumblingE: ['↑', '↓', '←', '→'].contains(letter),
+                        ),
                         if (_cheatWarningVisible) _buildCheatWarningBanner(context),
                         SizedBox(
                           height: 250,
@@ -304,8 +306,19 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
                 
                 return Column(
                   children: [
-                    _buildTopBar(context, eyeLabel, progress),
-                    _buildInstruction(context, eyeLabel, session.currentEye, settings),
+                    _buildTopBar(
+                      context,
+                      eyeLabel,
+                      progress,
+                      isTumblingE: ['↑', '↓', '←', '→'].contains(letter),
+                    ),
+                    _buildInstruction(
+                      context,
+                      eyeLabel,
+                      session.currentEye,
+                      settings,
+                      isTumblingE: ['↑', '↓', '←', '→'].contains(letter),
+                    ),
                     if (_cheatWarningVisible) _buildCheatWarningBanner(context),
                     Expanded(
                       child: _buildOptotypeCard(
@@ -324,24 +337,162 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
             ),
           ),
         ),
-
+        if (showEyeTransition)
+          _buildEyeTransitionOverlay(context, session),
       ],
     );
   }
 
+  Widget _buildEyeTransitionOverlay(BuildContext context, TestSession session) {
+    final l10n = AppLocalizations.of(context)!;
+    final odCorrect = session.letterTestsOD.where((t) => t.isCorrect).length;
+
+    return Container(
+      color: Colors.black.withValues(alpha: 0.82),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        elevation: 8,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: AppColors.secondary.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.swap_horiz_rounded,
+                  size: 38,
+                  color: AppColors.secondary,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                l10n.testOeilDroitTermine,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primaryNavy,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  l10n.scoreOeilDroitEnregistre(odCorrect),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryNavy.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.primaryNavy.withValues(alpha: 0.15)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.visibility_off_rounded,
+                      size: 32,
+                      color: AppColors.primaryNavy,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        l10n.transitionConsigneOeilGauche,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryNavy,
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.volume_up_rounded, color: AppColors.primaryNavy, size: 24),
+                      tooltip: l10n.reecouterLaConsigne,
+                      onPressed: () {
+                        VoiceAlert.speak(
+                          '${l10n.testOeilDroitTermine}. ${l10n.transitionConsigneOeilGauche}',
+                          languageCode: Localizations.localeOf(context).languageCode,
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                height: 60,
+                child: ElevatedButton.icon(
+                  key: const Key('btn_confirm_eye_transition'),
+                  onPressed: () {
+                    setState(() {
+                      _ogTransitionConfirmed = true;
+                    });
+                  },
+                  icon: const Icon(Icons.play_arrow_rounded, size: 28),
+                  label: Text(
+                    l10n.jeSuisPretOeilGauche,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryNavy,
+                    foregroundColor: Colors.white,
+                    elevation: 3,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   double _fontSizeForIndex(int idx, ScreeningContext contextInfo) {
+    // Mapper l'index global (0-29) au niveau d'acuité (0-9)
+    // Chaque niveau a 3 essais
+    final levelIdx = (idx / kTrialsPerAcuityLevel).floor().clamp(0, kEtdrsAcuityProgression.length - 1);
+    
     if (contextInfo.hasPpi && contextInfo.hasDistanceEstimate) {
-      final acuity = kEtdrsAcuityProgression[idx.clamp(0, kEtdrsAcuityProgression.length - 1)];
+      final acuity = kEtdrsAcuityProgression[levelIdx];
       return OptotypeCalculator.optotypeHeightPixels(
         distanceMm: contextInfo.compensatedDistanceCm * 10,
         acuity: acuity,
         ppi: contextInfo.ppi,
       );
     }
-    return _chart[idx.clamp(0, _chart.length - 1)].fontSize;
+    return _chart[levelIdx.clamp(0, _chart.length - 1)].fontSize;
   }
 
-  Widget _buildTopBar(BuildContext context, String eyeLabel, double progress) {
+  Widget _buildTopBar(BuildContext context, String eyeLabel, double progress, {bool isTumblingE = false}) {
     return Column(
       children: [
         SafeArea(
@@ -354,13 +505,16 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
                   icon: const Icon(Icons.close, size: 22, color: AppColors.textMain),
                   onPressed: () => context.go('/dashboard'),
                 ),
-                Text(
-                  'Épreuve d\'Acuité Visuelle IA',
-                  style: TextStyle(
-                    fontFamily: 'Poppins',
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                    color: AppColors.primaryNavy,
+                Expanded(
+                  child: Text(
+                    AppLocalizations.of(context)!.epreuveAcuiteVisuelleIa,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                      color: AppColors.primaryNavy,
+                    ),
                   ),
                 ),
               ],
@@ -368,22 +522,29 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
           ),
         ),
         AiHudHeader(
-          currentStepTitle: 'Test Acuité : $eyeLabel',
+          currentStepTitle: AppLocalizations.of(context)!.testAcuiteFormat(eyeLabel),
           progress: progress,
           isCameraOk: true,
           isLightingOk: true,
           isGazeStable: true,
-          voiceFeedbackText: 'Prononcez la lettre à haute voix',
+          voiceFeedbackText: isTumblingE
+              ? AppLocalizations.of(context)!.indiquezOrientationE
+              : AppLocalizations.of(context)!.prononcezLaLettreAHauteVoix,
         ),
       ],
     );
   }
 
   Widget _buildInstruction(BuildContext context, String eyeLabel, EyeSide eye,
-      AppSettings settings) {
-    final otherEye = eye == EyeSide.od ? 'gauche' : 'droit';
-    final readHint =
-        settings.voiceValidation ? 'Lisez la lettre à haute voix.' : 'Sélectionnez la lettre sur le clavier.';
+      AppSettings settings, {bool isTumblingE = false}) {
+    final otherEye = eye == EyeSide.od 
+        ? AppLocalizations.of(context)!.oeilGaucheLabel.toLowerCase() 
+        : AppLocalizations.of(context)!.oeilDroitLabel.toLowerCase();
+    final readHint = isTumblingE
+        ? AppLocalizations.of(context)!.indiquezOrientationE
+        : (settings.voiceValidation
+            ? AppLocalizations.of(context)!.prononcezLaLettreAHauteVoix
+            : AppLocalizations.of(context)!.ouSelectionnezLaLettre);
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -402,7 +563,7 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Cachez votre œil $otherEye. $readHint',
+              AppLocalizations.of(context)!.cachezVotreOeilEtLisez(otherEye, readHint),
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: AppColors.onSurfaceVariant,
                     fontSize: 13,
@@ -437,7 +598,7 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Veuillez regarder la lettre au centre de l\'écran.',
+              AppLocalizations.of(context)!.veuillezRegarderLaLettreAuCentre,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: AppColors.onTertiaryContainer,
                     fontWeight: FontWeight.w600,
@@ -469,14 +630,12 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
     return LayoutBuilder(
       builder: (context, constraints) {
         final guardReserve = showDistanceGuard ? 44.0 : 0.0;
-        final cardSize = math.max(
-          80.0,
+        final availableH = math.max(0.0, constraints.maxHeight - guardReserve - 16);
+        final cardSize = math.min(
+          220.0,
           math.min(
-            220.0,
-            math.min(
-              constraints.maxWidth - 16,
-              math.max(0.0, constraints.maxHeight - guardReserve - 16),
-            ),
+            constraints.maxWidth - 16,
+            availableH,
           ),
         );
         return Center(
@@ -488,7 +647,7 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
                 switchInCurve: Curves.easeOut,
                 switchOutCurve: Curves.easeIn,
                 child: Container(
-                  key: ValueKey('$letter-$session.currentEye-$session.currentLetterIndex'),
+                  key: ValueKey('$letter-${session.currentEye.name}-${session.currentLetterIndex}'),
                   width: cardSize,
                   height: cardSize,
                   margin: const EdgeInsets.all(8),
@@ -544,7 +703,7 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
-                          'Reculez jusqu\'à ${renderCheck.minimumDistanceCm.toStringAsFixed(0)} cm',
+                          AppLocalizations.of(context)!.reculezJusquaCm(renderCheck.minimumDistanceCm.toStringAsFixed(0)),
                           style: Theme.of(context).textTheme.labelMedium?.copyWith(
                                 color: AppColors.onTertiaryContainer,
                                 fontWeight: FontWeight.w600,
@@ -563,6 +722,9 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
 
   Widget _buildAnswerArea(BuildContext context, TestSession session,
       AppSettings settings) {
+    final isTumblingE = ['↑', '↓', '←', '→'].contains(session.currentLetter);
+    final l10n = AppLocalizations.of(context)!;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Column(
@@ -572,123 +734,192 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
             _buildVoiceIndicator(context),
             const SizedBox(height: 10),
           ],
-          Text(AppLocalizations.of(context)!.ouSelectionnezLaLettre,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: AppColors.onSurfaceVariant.withValues(alpha: 0.6),
+          Text(
+            isTumblingE ? l10n.indiquezOrientationE : l10n.ouSelectionnezLaLettre,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
                 ),
           ),
-          const SizedBox(height: 6),
-          SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              alignment: WrapAlignment.center,
-              children: _etdrsLetters.map((l) {
-                return SizedBox(
-                  width: 52,
-                  height: 44,
-                  child: OutlinedButton(
-                    onPressed: () => _answer(l),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.onSurfaceVariant,
-                      side: BorderSide(
-                        color: AppColors.outlineVariant.withValues(alpha: 0.4),
-                      ),
-                      padding: EdgeInsets.zero,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    child: Text(
-                      l,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        fontFamily: 'Courier Prime',
-                        color: AppColors.onSurface,
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
+          const SizedBox(height: 10),
+          if (isTumblingE)
+            _buildTumblingEControls(context)
+          else
+            _buildSloanLetterControls(),
         ],
       ),
     );
   }
 
+  Widget _buildTumblingEControls(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _buildDirectionButton(
+                context: context,
+                direction: '↑',
+                label: l10n.directionHaut,
+                icon: Icons.arrow_upward_rounded,
+                key: const Key('btn_direction_haut'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildDirectionButton(
+                context: context,
+                direction: '↓',
+                label: l10n.directionBas,
+                icon: Icons.arrow_downward_rounded,
+                key: const Key('btn_direction_bas'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _buildDirectionButton(
+                context: context,
+                direction: '←',
+                label: l10n.directionGauche,
+                icon: Icons.arrow_back_rounded,
+                key: const Key('btn_direction_gauche'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildDirectionButton(
+                context: context,
+                direction: '→',
+                label: l10n.directionDroite,
+                icon: Icons.arrow_forward_rounded,
+                key: const Key('btn_direction_droite'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDirectionButton({
+    required BuildContext context,
+    required String direction,
+    required String label,
+    required IconData icon,
+    required Key key,
+  }) {
+    return SizedBox(
+      height: 60,
+      child: ElevatedButton(
+        key: key,
+        onPressed: () => _answer(direction),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.white,
+          foregroundColor: AppColors.primaryNavy,
+          elevation: 2,
+          shadowColor: Colors.black.withValues(alpha: 0.1),
+          side: const BorderSide(color: AppColors.primaryNavy, width: 2.0),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 24, color: AppColors.primaryNavy),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.5,
+                  color: AppColors.primaryNavy,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSloanLetterControls() {
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        alignment: WrapAlignment.center,
+        children: _etdrsLetters.map((l) {
+          return SizedBox(
+            width: 52,
+            height: 44,
+            child: OutlinedButton(
+              onPressed: () => _answer(l),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.onSurfaceVariant,
+                side: BorderSide(
+                  color: AppColors.outlineVariant.withValues(alpha: 0.4),
+                ),
+                padding: EdgeInsets.zero,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              child: Text(
+                l,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  fontFamily: 'Courier Prime',
+                  color: AppColors.onSurface,
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
   Widget _buildVoiceIndicator(BuildContext context) {
-    if (_speechFailed) {
-      final status = _voiceValidator.status;
-      final isPermanentlyDenied = status == SpeechStatus.permissionPermanentlyDenied;
-      final isEngineUnavailable = status == SpeechStatus.engineUnavailable;
-
-      final IconData icon = isEngineUnavailable
-          ? Icons.subtitles_off_outlined
-          : (isPermanentlyDenied ? Icons.settings_applications_rounded : Icons.mic_off_rounded);
-
-      final String bannerText = _statusMessage ??
-          (isPermanentlyDenied
-              ? 'Micro bloqué dans Android. Appuyez pour ouvrir les Paramètres.'
-              : isEngineUnavailable
-                  ? 'Moteur vocal Google indisponible. Saisie tactile active.'
-                  : 'Micro non disponible. Appuyez pour autoriser.');
-
-      final String badgeText = isPermanentlyDenied
-          ? 'PARAMÈTRES'
-          : (isEngineUnavailable ? 'CLAVIER MANUEL' : 'RÉESSAYER');
-
+    if (!_voiceAvailable) {
       return GestureDetector(
         onTap: () async {
-          if (isPermanentlyDenied) {
-            await _voiceValidator.openSettings();
-          } else if (isEngineUnavailable) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(AppLocalizations.of(context)!.leServiceDeReconnaissanceVocaleGoogleRecognitionserviceEst,
-                ),
-                duration: Duration(seconds: 4),
-              ),
-            );
-          } else {
-            _initSpeech();
-          }
+          await _voiceValidator.openSettings();
+          if (mounted) _initVoiceCapture();
         },
         child: Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: isPermanentlyDenied
-                ? AppColors.tertiaryContainer
-                : isEngineUnavailable
-                    ? AppColors.surfaceContainerHighest
-                    : AppColors.surfaceVariant,
+            color: AppColors.tertiaryContainer,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: isPermanentlyDenied
-                  ? AppColors.onTertiaryContainer.withValues(alpha: 0.4)
-                  : AppColors.outlineVariant.withValues(alpha: 0.5),
+              color: AppColors.onTertiaryContainer.withValues(alpha: 0.4),
             ),
           ),
           child: Row(
             children: [
-              Icon(
-                icon,
-                size: 20,
-                color: isPermanentlyDenied
-                    ? AppColors.onTertiaryContainer
-                    : AppColors.onSurfaceVariant,
-              ),
+              const Icon(Icons.mic_off_rounded, size: 20, color: AppColors.onTertiaryContainer),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  bannerText,
+                  _statusMessage ?? 'Microphone non disponible. Appuyez pour ouvrir les paramètres.',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: isPermanentlyDenied
-                            ? AppColors.onTertiaryContainer
-                            : AppColors.onSurfaceVariant,
+                        color: AppColors.onTertiaryContainer,
                         fontWeight: FontWeight.w600,
                       ),
                   maxLines: 2,
@@ -699,19 +930,10 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: isPermanentlyDenied
-                      ? AppColors.primaryNavy
-                      : AppColors.primaryNavy.withValues(alpha: 0.12),
+                  color: AppColors.primaryNavy,
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: Text(
-                  badgeText,
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: isPermanentlyDenied ? Colors.white : AppColors.primaryNavy,
-                  ),
-                ),
+                child: const Text('PARAMÈTRES', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white)),
               ),
             ],
           ),
@@ -721,29 +943,18 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
 
     return GestureDetector(
       onTap: () {
-        if (_isListening) {
-          // L'utilisateur tape pour arrêter et valider
-          setState(() => _isListening = false);
-          _voiceValidator.stop();
-        } else {
-          // L'utilisateur tape pour commencer l'enregistrement
-          setState(() {
-            _isListening = true; // Mise à jour immédiate de l'UI
-            _spokenText = '';
-          });
-          _startListening();
-        }
+        _startVoiceCapture();
       },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 300),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
-          color: _isListening
+          color: (_isListening || _isTranscribing)
               ? AppColors.secondary.withValues(alpha: 0.12)
               : AppColors.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(9999),
           border: Border.all(
-            color: _isListening
+            color: (_isListening || _isTranscribing)
                 ? AppColors.secondary.withValues(alpha: 0.5)
                 : AppColors.outlineVariant.withValues(alpha: 0.3),
           ),
@@ -757,31 +968,35 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
               height: 40,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: _isListening
+                color: (_isListening || _isTranscribing)
                     ? AppColors.secondary.withValues(alpha: 0.2)
                     : AppColors.surfaceContainer,
               ),
               child: Icon(
-                Icons.mic,
+                _isTranscribing ? Icons.hourglass_top_rounded : Icons.mic,
                 size: 22,
-                color: _isListening
+                color: (_isListening || _isTranscribing)
                     ? AppColors.secondary
                     : AppColors.onSurfaceVariant,
               ),
             ),
             const SizedBox(width: 12),
-            Text(
-              _isListening
-                  ? (_spokenText.isEmpty
-                      ? AppLocalizations.of(context)!.jeVousEcoute
-                      : '« $_spokenText »')
-                  : AppLocalizations.of(context)!.appuyezPourParler,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: _isListening
-                        ? AppColors.secondary
-                        : AppColors.onSurfaceVariant,
-                    fontWeight: _isListening ? FontWeight.w500 : FontWeight.w400,
-                  ),
+            Flexible(
+              child: Text(
+                _isTranscribing
+                    ? (_statusMessage ?? 'Analyse de votre réponse…')
+                    : _isListening
+                        ? 'Enregistrement en cours…'
+                        : _statusMessage ?? (_spokenText.isNotEmpty ? 'Entendu : $_spokenText' : AppLocalizations.of(context)!.appuyezPourParler),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: (_isListening || _isTranscribing)
+                          ? AppColors.secondary
+                          : AppColors.onSurfaceVariant,
+                      fontWeight: (_isListening || _isTranscribing) ? FontWeight.w500 : FontWeight.w400,
+                    ),
+              ),
             ),
           ],
         ),

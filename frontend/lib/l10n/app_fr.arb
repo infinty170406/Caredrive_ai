@@ -71,6 +71,28 @@
   "agentDepisteurHabilite": "Agent Dépisteur Habilité",
   "ouAvecVotreEMail": "ou avec votre e-mail",
   "ouiJeVois": "Oui, je vois",
+  "jeVois": "JE VOIS",
+  "fiabiliteSuffisante": "Fiabilité suffisante",
+  "fiabilitePrudence": "Fiabilité à interpréter avec prudence",
+  "testARefaire": "Test à refaire",
+  "resultatVisuel": "Résultat visuel",
+  "fiabiliteDuTest": "Fiabilité du test",
+  "directionHaut": "HAUT",
+  "directionBas": "BAS",
+  "directionGauche": "GAUCHE",
+  "directionDroite": "DROITE",
+  "indiquezOrientationE": "Indiquez l'orientation du E :",
+  "testOeilDroitTermine": "Test de l'œil droit terminé",
+  "transitionConsigneOeilGauche": "Maintenant, couvrez l'œil droit et découvrez l'œil gauche.",
+  "jeSuisPretOeilGauche": "Je suis prêt — Démarrer l'œil gauche",
+  "scoreOeilDroitEnregistre": "Score Œil Droit : {score} / 30 (enregistré)",
+  "@scoreOeilDroitEnregistre": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      }
+    }
+  },
   "continuerAvecGoogle": "Continuer avec Google",
   "touchezChaqueGarantiesDeSecuriteCiDessousPour": "Touchez chaque garanties de sécurité ci-dessous pour voir son fonctionnement :",
   "exigencesDuMotDePasse": "Exigences du mot de passe :",
@@ -974,6 +996,34 @@
   "@erreurLorsDuTelechargement": {
     "placeholders": {
       "error": {
+        "type": "String"
+      }
+    }
+  },
+  "positionDeFixation": "Position de fixation",
+  "fixezLaCroixRougeCoinEcran": "Fixez la croix rouge qui va apparaître dans le coin d'écran.",
+  "epreuveAcuiteVisuelleIa": "Épreuve d'Acuité Visuelle IA",
+  "testAcuiteFormat": "Test Acuité : {eye}",
+  "@testAcuiteFormat": {
+    "placeholders": {
+      "eye": {
+        "type": "String"
+      }
+    }
+  },
+  "prononcezLaLettreAHauteVoix": "Prononcez la lettre à haute voix",
+  "reculezJusquaCm": "Reculez jusqu'à {dist} cm",
+  "@reculezJusquaCm": {
+    "placeholders": {
+      "dist": {
+        "type": "String"
+      }
+    }
+  },
+  "expositionEblouissementFormat": "Exposition Éblouissement — {time}",
+  "@expositionEblouissementFormat": {
+    "placeholders": {
+      "time": {
         "type": "String"
       }
     }

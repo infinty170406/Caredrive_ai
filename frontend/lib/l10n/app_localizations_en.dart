@@ -243,6 +243,54 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ouiJeVois => 'Yes, I see';
 
   @override
+  String get jeVois => 'I SEE';
+
+  @override
+  String get fiabiliteSuffisante => 'Sufficient reliability';
+
+  @override
+  String get fiabilitePrudence => 'Reliability to interpret with caution';
+
+  @override
+  String get testARefaire => 'Test to be repeated';
+
+  @override
+  String get resultatVisuel => 'Visual result';
+
+  @override
+  String get fiabiliteDuTest => 'Test reliability';
+
+  @override
+  String get directionHaut => 'UP';
+
+  @override
+  String get directionBas => 'DOWN';
+
+  @override
+  String get directionGauche => 'LEFT';
+
+  @override
+  String get directionDroite => 'RIGHT';
+
+  @override
+  String get indiquezOrientationE => 'Indicate the direction of the E:';
+
+  @override
+  String get testOeilDroitTermine => 'Right eye test completed';
+
+  @override
+  String get transitionConsigneOeilGauche =>
+      'Now, cover your right eye and uncover your left eye.';
+
+  @override
+  String get jeSuisPretOeilGauche => 'I\'m ready — Start left eye';
+
+  @override
+  String scoreOeilDroitEnregistre(int score) {
+    return 'Right Eye Score: $score / 30 (recorded)';
+  }
+
+  @override
   String get continuerAvecGoogle => 'Continue with Google';
 
   @override
@@ -315,7 +363,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get effacerLesDonneesLocales => 'Clear Local Data';
 
   @override
-  String get continuer => 'Continue';
+  String get continuer => 'Next';
 
   @override
   String get fixezLaCroixRougeCentrale => 'ATTACH THE CENTRAL RED CROSS';
@@ -2818,5 +2866,33 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String erreurLorsDuTelechargement(String error) {
     return 'Error during download: $error';
+  }
+
+  @override
+  String get positionDeFixation => 'Fixation position';
+
+  @override
+  String get fixezLaCroixRougeCoinEcran =>
+      'Fixate on the red cross that will appear in the corner of the screen.';
+
+  @override
+  String get epreuveAcuiteVisuelleIa => 'AI Visual Acuity Test';
+
+  @override
+  String testAcuiteFormat(String eye) {
+    return 'Acuity Test : $eye';
+  }
+
+  @override
+  String get prononcezLaLettreAHauteVoix => 'Pronounce the letter out loud';
+
+  @override
+  String reculezJusquaCm(String dist) {
+    return 'Step back to $dist cm';
+  }
+
+  @override
+  String expositionEblouissementFormat(String time) {
+    return 'Glare Exposure — $time';
   }
 }

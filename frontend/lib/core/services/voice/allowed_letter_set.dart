@@ -57,6 +57,8 @@ class AllowedLetterSet {
     'haine': 'N',
     'nn': 'N',
     'nnn': 'N',
+    'in': 'N',   // Phonétique "in" ≈ "en" (N)
+    'ein': 'N',  // "ein" ≈ "en" (N)
 
     // O
     'o': 'O',

@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'package:caredrive_ai/l10n/app_localizations.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../profile/domain/entities/user_profile.dart';
 import '../../../profile/presentation/providers/profile_provider.dart';
+import '../../../vision_test/presentation/providers/test_history_provider.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -13,62 +17,167 @@ class SplashScreen extends ConsumerStatefulWidget {
 }
 
 class _SplashScreenState extends ConsumerState<SplashScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late AnimationController _mainController;
   late Animation<double> _fadeAnimation;
   late Animation<double> _scaleAnimation;
   late Animation<double> _pulseAnimation;
+  late AnimationController _progressController;
+  late Animation<double> _progressAnimation;
+  bool _didNavigate = false;
+  ProviderSubscription<UserProfileState>? _profileSubscription;
+  Timer? _fallbackTimer;
+  Timer? _authDelayTimer;
 
   @override
   void initState() {
     super.initState();
     _mainController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2200),
+      duration: const Duration(milliseconds: 1200),
     );
 
     _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _mainController,
-        curve: const Interval(0.0, 0.5, curve: Curves.easeIn),
+        curve: const Interval(0.0, 0.45, curve: Curves.easeIn),
       ),
     );
 
     _scaleAnimation = Tween<double>(begin: 0.85, end: 1.0).animate(
       CurvedAnimation(
         parent: _mainController,
-        curve: const Interval(0.0, 0.65, curve: Curves.easeOutBack),
+        curve: const Interval(0.0, 0.6, curve: Curves.easeOutBack),
       ),
     );
 
     _pulseAnimation = Tween<double>(begin: 0.95, end: 1.05).animate(
       CurvedAnimation(
         parent: _mainController,
-        curve: const Interval(0.65, 1.0, curve: Curves.easeInOut),
+        curve: const Interval(0.6, 1.0, curve: Curves.easeInOut),
       ),
     );
 
+    _progressController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
+    );
+    _progressAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _progressController, curve: Curves.linear),
+    );
+    _progressController.repeat();
+
     _mainController.forward();
-    _navigateNext();
+
+    // IMMEDIATE synchronous check BEFORE setting up listener
+    // Handles case where profile is already loaded before listener registration
+    final initialProfileState = ref.read(userProfileProvider);
+    if (!initialProfileState.isLoading) {
+      debugPrint('[CareDrive][Splash] Profile already loaded at init (hasProfile=${initialProfileState.hasProfile})');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_didNavigate) {
+          _navigateBasedOnProfile(initialProfileState);
+        }
+      });
+    }
+
+    // Set up listener for state changes (loading -> loaded/empty)
+    _profileSubscription = ref.listenManual<UserProfileState>(
+      userProfileProvider,
+      (previous, next) {
+        if (_didNavigate || !mounted) return;
+
+        debugPrint('[CareDrive][Splash] Profile state changed: loading=${next.isLoading}, hasProfile=${next.hasProfile}, isEmpty=${next.isEmpty}');
+
+        if (!next.isLoading) {
+          _navigateBasedOnProfile(next);
+        }
+      },
+      fireImmediately: false, // We already did immediate check above
+    );
+
+    _mainController.forward();
+
+    // Fallback navigation with timeout - only if listener doesn't fire
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduleNavigationFallback();
+    });
   }
 
-  Future<void> _navigateNext() async {
-    await Future.delayed(const Duration(milliseconds: 2400));
-    if (!mounted) return;
-
-    final profile = ref.read(userProfileProvider);
-    if (mounted) {
-      if (profile != null) {
-        context.go('/dashboard');
-      } else {
-        context.go('/onboarding');
-      }
+  void _navigateBasedOnProfile(UserProfileState profileState) {
+    if (_didNavigate || !mounted) return;
+    
+    if (profileState.hasProfile) {
+      _navigateToDashboard(profileState.profile!);
+    } else {
+      _checkFirebaseAuthAndNavigate();
     }
+  }
+
+  void _navigateToDashboard(UserProfile profile) {
+    if (_didNavigate || !mounted) return;
+    _didNavigate = true;
+    debugPrint('[CareDrive][Splash] Profile found, navigating to /dashboard');
+    unawaited(ref.read(testHistoryProvider.notifier).loadFromFirestore(email: profile.email));
+    context.go('/dashboard');
+  }
+
+  void _navigateToOnboarding() {
+    if (_didNavigate || !mounted) return;
+    _didNavigate = true;
+    debugPrint('[CareDrive][Splash] No profile, navigating to /onboarding');
+    context.go('/onboarding');
+  }
+
+  Future<void> _checkFirebaseAuthAndNavigate() async {
+    if (_didNavigate || !mounted) return;
+    
+    final fbUser = FirebaseAuth.instance.currentUser;
+    if (fbUser != null) {
+      debugPrint('[CareDrive][Splash] Firebase user detected but no local profile - waiting for potential restoration');
+      _authDelayTimer?.cancel();
+      _authDelayTimer = Timer(const Duration(seconds: 2), () async {
+        if (!mounted || _didNavigate) return;
+
+        // Re-check profile after potential restoration
+        final currentProfile = ref.read(userProfileProvider);
+        _navigateBasedOnProfile(currentProfile);
+      });
+    } else {
+      debugPrint('[CareDrive][Splash] No Firebase user, no local profile, navigating to /onboarding');
+      _navigateToOnboarding();
+    }
+  }
+
+  void _scheduleNavigationFallback() {
+    if (_didNavigate || !mounted) return;
+    
+    final profileState = ref.read(userProfileProvider);
+    
+    // If already resolved, navigate immediately
+    if (!profileState.isLoading) {
+      _navigateBasedOnProfile(profileState);
+      return;
+    }
+
+    // Still loading - set a maximum wait timeout
+    debugPrint('[CareDrive][Splash] Profile still loading, setting max wait timeout (5s)');
+    _fallbackTimer?.cancel();
+    _fallbackTimer = Timer(const Duration(seconds: 5), () {
+      if (!mounted || _didNavigate) return;
+      final currentProfile = ref.read(userProfileProvider);
+      debugPrint('[CareDrive][Splash] Fallback timer fired: loading=${currentProfile.isLoading}, hasProfile=${currentProfile.hasProfile}');
+      _navigateBasedOnProfile(currentProfile);
+    });
   }
 
   @override
   void dispose() {
+    _profileSubscription?.close();
+    _fallbackTimer?.cancel();
+    _authDelayTimer?.cancel();
     _mainController.dispose();
+    _progressController.dispose();
     super.dispose();
   }
 
@@ -118,7 +227,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                 },
               ),
             ),
-
             // Main Animated Content
             AnimatedBuilder(
               animation: _mainController,
@@ -129,6 +237,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                     scale: _scaleAnimation,
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         // Animated Logo Frame
                         ScaleTransition(
@@ -164,8 +273,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                         const SizedBox(height: 28),
 
                         // Title
-                        Text(AppLocalizations.of(context)!.caredriveIa,
-                          style: TextStyle(
+                        Text(
+                          AppLocalizations.of(context)!.caredriveIa,
+                          style: const TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: 28,
                             fontWeight: FontWeight.bold,
@@ -182,16 +292,18 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                         ),
                         const SizedBox(height: 8),
 
-                        // Subtitle
+                        // Subtitle (centered)
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
                           ),
-                          child: Text(AppLocalizations.of(context)!.evaluationVisuelleMedicaleDuPermis,
-                            style: TextStyle(
+                          child: Text(
+                            AppLocalizations.of(context)!.evaluationVisuelleMedicaleDuPermis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                               color: Color(0xFFE2ECF8),
@@ -209,15 +321,23 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                             children: [
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(10),
-                                child: LinearProgressIndicator(
-                                  valueColor: const AlwaysStoppedAnimation<Color>(AppColors.mainGreen),
-                                  backgroundColor: Colors.white.withValues(alpha: 0.15),
-                                  minHeight: 4,
+                                child: AnimatedBuilder(
+                                  animation: _progressAnimation,
+                                  builder: (context, child) {
+                                    return LinearProgressIndicator(
+                                      value: _progressAnimation.value,
+                                      valueColor: const AlwaysStoppedAnimation<Color>(AppColors.mainGreen),
+                                      backgroundColor: Colors.white.withValues(alpha: 0.15),
+                                      minHeight: 4,
+                                    );
+                                  },
                                 ),
                               ),
                               const SizedBox(height: 12),
-                              Text(AppLocalizations.of(context)!.chargementDuModuleIa,
-                                style: TextStyle(
+                              Text(
+                                AppLocalizations.of(context)!.chargementDuModuleIa,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
                                   fontSize: 12,
                                   color: Colors.white70,
                                   fontWeight: FontWeight.w400,

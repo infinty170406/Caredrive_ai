@@ -28,23 +28,37 @@ class GlareStimulus extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          // Croix de fixation fine - barre verticale
+          // Croix de fixation fine - barre verticale avec ombre de contraste
           Container(
             width: barThickness,
             height: size * 0.75,
             decoration: BoxDecoration(
               color: effectiveAccent,
               borderRadius: BorderRadius.circular(1.0),
+              boxShadow: const [
+                BoxShadow(
+                  color: Colors.black87,
+                  blurRadius: 1.5,
+                  spreadRadius: 0.5,
+                ),
+              ],
             ),
           ),
 
-          // Croix de fixation fine - barre horizontale
+          // Croix de fixation fine - barre horizontale avec ombre de contraste
           Container(
             width: size * 0.75,
             height: barThickness,
             decoration: BoxDecoration(
               color: effectiveAccent,
               borderRadius: BorderRadius.circular(1.0),
+              boxShadow: const [
+                BoxShadow(
+                  color: Colors.black87,
+                  blurRadius: 1.5,
+                  spreadRadius: 0.5,
+                ),
+              ],
             ),
           ),
         ],

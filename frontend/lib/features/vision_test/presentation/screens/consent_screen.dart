@@ -39,7 +39,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
           backgroundColor: AppColors.background,
           appBar: AppBar(
             title: Text(AppLocalizations.of(context)!.consentementLegal,
-              style: TextStyle(fontWeight: FontWeight.bold),
+              style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             centerTitle: true,
             leading: IconButton(

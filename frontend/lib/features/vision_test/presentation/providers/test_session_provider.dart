@@ -1,6 +1,9 @@
+import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/entities/driver_candidate.dart';
 import '../../domain/entities/test_entities.dart';
+import '../../domain/services/snellen_engine.dart';
+import '../../domain/entities/vision_thresholds.dart';
 
 final testSessionProvider =
     StateNotifierProvider<TestSessionNotifier, TestSession>((ref) {
@@ -13,7 +16,7 @@ final candidateProvider = StateNotifierProvider<CandidateNotifier, DriverCandida
 });
 
 class CandidateNotifier extends StateNotifier<DriverCandidate?> {
-  CandidateNotifier() : super(null);
+  CandidateNotifier([super.initial]);
 
   void register(DriverCandidate candidate) => state = candidate;
 
@@ -21,24 +24,28 @@ class CandidateNotifier extends StateNotifier<DriverCandidate?> {
 }
 
 class TestSessionNotifier extends StateNotifier<TestSession> {
-  TestSessionNotifier() : super(const TestSession());
+  TestSessionNotifier([super.initial = const TestSession()]);
 
-  /// Lettres ETDRS standard (Sloan optotypes).
-  static const _etdrsLetters = [
+  /// Lettres ETDRS standard (Sloan optotypes) - gardé pour rétrocompatibilité.
+  static const etdrsLetters = [
     'C', 'D', 'H', 'K', 'N', 'O', 'R', 'S', 'V', 'Z',
   ];
 
   // ── lifecycle / flow helpers ──────────────────────────────────
 
   /// Démarre un nouveau protocole pour la classe de permis visée.
-  void startSession(LicenseClass licenseClass) {
+  /// Utilise le protocole Tumbling E complet : 10 niveaux × 3 essais = 30 optotypes par œil.
+  void startSession(LicenseClass licenseClass, {List<String>? sequenceOD}) {
+    final engine = SnellenEngine();
+    final fullSequence = engine.generateFullSymbolSequence();
     state = TestSession(
       licenseClass: licenseClass,
       currentTest: TestType.acuity,
       currentStatus: TestStatus.inProgress,
       currentEye: EyeSide.od,
       currentLetterIndex: 0,
-      letterSequenceOD: _pickRandomLetters(10),
+      letterSequenceOD: sequenceOD ?? fullSequence.map((t) => t.$2).toList(),
+      // Stocker les niveaux d'acuité correspondants pour chaque optotype
     );
   }
 
@@ -46,13 +53,51 @@ class TestSessionNotifier extends StateNotifier<TestSession> {
     state = const TestSession();
   }
 
+  /// Restaure l'état d'une session depuis un élément d'historique
+  void loadFromHistoryItem(dynamic item) {
+    final licenseCode = (item.licenseClass as String).toUpperCase();
+    final license = LicenseClass.values.firstWhere(
+      (l) => l.code.toUpperCase() == licenseCode,
+      orElse: () => LicenseClass.b,
+    );
+    final countOD = (item.scoreOD as double).round().clamp(0, kTotalOptotypesPerEye);
+    final countOG = (item.scoreOG as double).round().clamp(0, kTotalOptotypesPerEye);
+    state = TestSession(
+      licenseClass: license,
+      currentTest: TestType.glare,
+      currentStatus: TestStatus.passed,
+      letterSequenceOD: List.filled(kTotalOptotypesPerEye, 'E'),
+      letterSequenceOG: List.filled(kTotalOptotypesPerEye, 'E'),
+      letterTestsOD: List.generate(
+        kTotalOptotypesPerEye,
+        (i) => LetterTest(letter: 'E', isCorrect: i < countOD),
+      ),
+      letterTestsOG: List.generate(
+        kTotalOptotypesPerEye,
+        (i) => LetterTest(letter: 'E', isCorrect: i < countOG),
+      ),
+      acuityPassedOD: countOD >= (kTotalOptotypesPerEye ~/ 2),
+      acuityPassedOG: countOG >= (kTotalOptotypesPerEye ~/ 2),
+      colorVisionCorrectCount: item.colorVisionCorrect as int,
+      glareRecoveryResults: [
+        GlareRecoveryResult(
+          recoveryTimeSeconds: item.glareScore as double,
+          targetReadCorrect: true,
+          direction: 'E',
+        ),
+      ],
+    );
+  }
+
   void startAcuityTest() {
+    final engine = SnellenEngine();
+    final fullSequence = engine.generateFullSymbolSequence();
     state = _copy(
       currentTest: TestType.acuity,
       currentStatus: TestStatus.inProgress,
       currentEye: EyeSide.od,
       currentLetterIndex: 0,
-      letterSequenceOD: state.letterSequenceOD.isEmpty ? _pickRandomLetters(10) : state.letterSequenceOD,
+      letterSequenceOD: state.letterSequenceOD.isEmpty ? fullSequence.map((t) => t.$2).toList() : state.letterSequenceOD,
     );
   }
 
@@ -80,8 +125,8 @@ class TestSessionNotifier extends StateNotifier<TestSession> {
       return;
     }
 
-    // Still going on this eye
-    if (newIndex < 10) {
+    // Still going on this eye (30 optotypes total)
+    if (newIndex < kTotalOptotypesPerEye) {
       state = _copy(
         currentLetterIndex: newIndex,
         letterTestsOD: isOD ? updated : null,
@@ -90,7 +135,7 @@ class TestSessionNotifier extends StateNotifier<TestSession> {
       return;
     }
 
-    // Finished this eye's 10 letters
+    // Finished this eye's 30 optotypes
     if (isOD) {
       // OD done → switch to OG
       state = _copy(
@@ -98,7 +143,7 @@ class TestSessionNotifier extends StateNotifier<TestSession> {
         letterTestsOD: updated,
         currentEye: EyeSide.og,
         currentLetterIndex: 0,
-        letterSequenceOG: _pickRandomLetters(10),
+        letterSequenceOG: _pickRandomLetters(kTotalOptotypesPerEye),
       );
     } else {
       // Both eyes done → move to near vision (VB/VP)
@@ -361,8 +406,12 @@ class TestSessionNotifier extends StateNotifier<TestSession> {
 
   // ── helpers ────────────────────────────────────────────────────
 
-  static List<String> _pickRandomLetters(int count) {
-    final shuffled = List.of(_etdrsLetters)..shuffle();
-    return shuffled.take(count).toList();
+  /// Orientations du Tumbling E (E de Snellen).
+  static const tumblingEDirections = ['↑', '↓', '←', '→'];
+
+  /// Génère une séquence aléatoire équilibrée pour rétrocompatibilité (Sloan letters ou Tumbling E court).
+  static List<String> _pickRandomLetters(int count, [math.Random? random]) {
+    final engine = SnellenEngine(random: random);
+    return engine.generateBalancedSymbolSequence(count);
   }
 }

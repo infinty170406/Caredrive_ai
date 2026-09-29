@@ -8,6 +8,7 @@ import '../../../../core/widgets/caredrive_button.dart';
 import '../../../../core/widgets/interactive_app_tutorial_overlay.dart';
 import '../../../../core/widgets/modern_bottom_nav.dart';
 import '../../../vision_test/domain/entities/test_entities.dart';
+import '../../../vision_test/domain/entities/driver_candidate.dart';
 import '../../../vision_test/presentation/providers/test_session_provider.dart';
 import '../../../vision_test/presentation/providers/test_history_provider.dart';
 import '../../../profile/domain/entities/user_profile.dart';
@@ -39,7 +40,8 @@ class DriverSearchHistoryScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final profile = ref.watch(userProfileProvider);
+    final profileState = ref.watch(userProfileProvider);
+    final profile = profileState.profile;
     final historyList = ref.watch(testHistoryProvider);
     final currentSession = ref.watch(testSessionProvider);
     final tourStage = ref.watch(guidedTourProvider);
@@ -49,9 +51,9 @@ class DriverSearchHistoryScreen extends ConsumerWidget {
     final userEmail = profile?.email?.toLowerCase() ?? '';
     final filteredHistory = historyList.where((item) {
       if (userEmail.isNotEmpty) {
-        return item.userEmail.toLowerCase() == userEmail;
+        return item.userEmail.isEmpty || item.userEmail.toLowerCase() == userEmail;
       }
-      return item.userEmail.isEmpty;
+      return true;
     }).toList();
 
     final hasCurrentActiveSession = (currentSession.letterTestsOD.isNotEmpty || currentSession.letterTestsOG.isNotEmpty) && currentSession.isFinished == false;
@@ -67,14 +69,28 @@ class DriverSearchHistoryScreen extends ConsumerWidget {
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             centerTitle: true,
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.sync_rounded),
+                tooltip: 'Actualiser depuis Firebase',
+                onPressed: () async {
+                  await ref.read(testHistoryProvider.notifier).loadFromFirestore(email: userEmail);
+                },
+              ),
+            ],
             leading: IconButton(
               icon: const Icon(Icons.arrow_back_ios_new_rounded),
               onPressed: () => context.canPop() ? context.pop() : context.go('/dashboard'),
             ),
           ),
           bottomNavigationBar: const ModernBottomNav(currentIndex: 2),
-          body: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
+          body: RefreshIndicator(
+            onRefresh: () async {
+              await ref.read(testHistoryProvider.notifier).loadFromFirestore(email: userEmail);
+            },
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -176,7 +192,29 @@ class DriverSearchHistoryScreen extends ConsumerWidget {
                         overallScore: item.overallScore,
                         scoreOD: item.scoreOD,
                         scoreOG: item.scoreOG,
-                        onTap: () => context.push('/resultats'),
+                        onTap: () {
+                          ref.read(testSessionProvider.notifier).loadFromHistoryItem(item);
+                          final license = LicenseClass.values.firstWhere(
+                            (l) => l.code.toUpperCase() == item.licenseClass.toUpperCase(),
+                            orElse: () => LicenseClass.b,
+                          );
+                          ref.read(candidateProvider.notifier).register(
+                            DriverCandidate(
+                              id: item.id,
+                              nationalId: 'CNI-${item.id.hashCode.abs() % 1000000}',
+                              firstName: '',
+                              lastName: item.candidateName,
+                              birthDate: profile?.birthDate ?? DateTime(1995, 1, 1),
+                              gender: profile?.gender == Gender.homme ? 'M' : 'F',
+                              phoneNumber: profile?.phone ?? '',
+                              region: 'Centre',
+                              drivingLicenseNumber: '',
+                              licenseClassTargeted: license,
+                              hasSpectaclesCorrection: false,
+                            ),
+                          );
+                          context.push('/resultats');
+                        },
                       ),
                     );
                   }),
@@ -214,6 +252,7 @@ class DriverSearchHistoryScreen extends ConsumerWidget {
             ),
           ),
         ),
+      ),
 
         if (isTourActive)
           GuidedTourOverlay(

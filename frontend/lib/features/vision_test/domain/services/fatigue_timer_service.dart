@@ -1,12 +1,9 @@
-import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../entities/test_entities.dart';
 
 /// Service de gestion du minuteur de 5 heures et de la réévaluation de la fatigue visuelle.
 class FatigueTimerService {
   static const String _keyLastTestTimestamp = 'caredrive_last_test_completed_at';
-  static const String _keyFatigueResult = 'caredrive_last_fatigue_result';
 
   /// 5 heures d'intervalle réglementaire entre le test initial et le test de fatigue
   static const Duration fatigueInterval = Duration(hours: 5);

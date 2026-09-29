@@ -48,7 +48,8 @@ class _DriverRegistrationScreenState
   }
 
   Future<void> _loadSavedDriverCandidate() async {
-    final profile = ref.read(userProfileProvider);
+    final profileState = ref.read(userProfileProvider);
+    final profile = profileState.profile;
     if (profile != null) {
       _fullNameController.text = profile.name;
       _gender = profile.gender == Gender.homme ? 'M' : 'F';
@@ -222,7 +223,7 @@ class _DriverRegistrationScreenState
           backgroundColor: AppColors.background,
           appBar: AppBar(
             title: Text(AppLocalizations.of(context)!.enregistrementDuConducteur,
-                style: TextStyle(fontWeight: FontWeight.bold)),
+                style: const TextStyle(fontWeight: FontWeight.bold)),
             centerTitle: true,
             leading: IconButton(
               icon: const Icon(Icons.arrow_back),

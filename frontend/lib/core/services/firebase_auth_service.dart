@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -224,6 +225,10 @@ class FirebaseAuthService {
   }
 
   /// Authentification via Google (Google Sign-In natif Android/iOS)
+  ///
+  /// Sur certains appareils / ROM / OEM sans services Google Play compatibles,
+  /// la couche Google peut produire des erreurs Phenotype / DEVELOPER_ERROR.
+  /// On les traite comme un échec non bloquant pour garder l'application utilisable.
   Future<UserCredential?> signInWithGoogle() async {
     try {
       if (kIsWeb) {
@@ -238,25 +243,50 @@ class FirebaseAuthService {
       final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
 
       if (googleUser == null) {
-        // L'utilisateur a annulé la sélection du compte Google
         debugPrint('AUTH_LOG: Annulation de la sélection de compte Google');
         return null;
       }
 
-      // Obtenir les jetons d'authentification Google
       final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
 
-      // Créer les identifiants Firebase pour Google
       final OAuthCredential credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
 
-      // Authentifier avec Firebase Auth
       final userCredential = await _auth.signInWithCredential(credential);
       debugPrint('AUTH_LOG: Connexion Google native réussie pour: ${userCredential.user?.email}');
       return userCredential;
+    } on PlatformException catch (e) {
+      final message = e.message?.toLowerCase() ?? e.toString().toLowerCase();
+      final isUnsupportedGoogleServices = message.contains('play services') ||
+          message.contains('phenotype') ||
+          message.contains('developer_error') ||
+          message.contains('unknown calling package name') ||
+          message.contains('google api') ||
+          message.contains('api is not available');
+
+      if (isUnsupportedGoogleServices) {
+        debugPrint('AUTH_LOG: Google Sign-In ignoré sur cet appareil incompatible: $e');
+        return null;
+      }
+
+      debugPrint('AUTH_LOG: Erreur Google Sign-In (PlatformException): $e');
+      rethrow;
     } catch (e) {
+      final message = e.toString().toLowerCase();
+      final isUnsupportedGoogleServices = message.contains('play services') ||
+          message.contains('phenotype') ||
+          message.contains('developer_error') ||
+          message.contains('unknown calling package name') ||
+          message.contains('google api') ||
+          message.contains('api is not available');
+
+      if (isUnsupportedGoogleServices) {
+        debugPrint('AUTH_LOG: Google Sign-In ignoré sur cet appareil incompatible: $e');
+        return null;
+      }
+
       debugPrint('AUTH_LOG: Erreur lors de la connexion native avec Google: $e');
       rethrow;
     }

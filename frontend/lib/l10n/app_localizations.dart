@@ -530,6 +530,96 @@ abstract class AppLocalizations {
   /// **'Oui, je vois'**
   String get ouiJeVois;
 
+  /// No description provided for @jeVois.
+  ///
+  /// In fr, this message translates to:
+  /// **'JE VOIS'**
+  String get jeVois;
+
+  /// No description provided for @fiabiliteSuffisante.
+  ///
+  /// In fr, this message translates to:
+  /// **'Fiabilité suffisante'**
+  String get fiabiliteSuffisante;
+
+  /// No description provided for @fiabilitePrudence.
+  ///
+  /// In fr, this message translates to:
+  /// **'Fiabilité à interpréter avec prudence'**
+  String get fiabilitePrudence;
+
+  /// No description provided for @testARefaire.
+  ///
+  /// In fr, this message translates to:
+  /// **'Test à refaire'**
+  String get testARefaire;
+
+  /// No description provided for @resultatVisuel.
+  ///
+  /// In fr, this message translates to:
+  /// **'Résultat visuel'**
+  String get resultatVisuel;
+
+  /// No description provided for @fiabiliteDuTest.
+  ///
+  /// In fr, this message translates to:
+  /// **'Fiabilité du test'**
+  String get fiabiliteDuTest;
+
+  /// No description provided for @directionHaut.
+  ///
+  /// In fr, this message translates to:
+  /// **'HAUT'**
+  String get directionHaut;
+
+  /// No description provided for @directionBas.
+  ///
+  /// In fr, this message translates to:
+  /// **'BAS'**
+  String get directionBas;
+
+  /// No description provided for @directionGauche.
+  ///
+  /// In fr, this message translates to:
+  /// **'GAUCHE'**
+  String get directionGauche;
+
+  /// No description provided for @directionDroite.
+  ///
+  /// In fr, this message translates to:
+  /// **'DROITE'**
+  String get directionDroite;
+
+  /// No description provided for @indiquezOrientationE.
+  ///
+  /// In fr, this message translates to:
+  /// **'Indiquez l\'orientation du E :'**
+  String get indiquezOrientationE;
+
+  /// No description provided for @testOeilDroitTermine.
+  ///
+  /// In fr, this message translates to:
+  /// **'Test de l\'œil droit terminé'**
+  String get testOeilDroitTermine;
+
+  /// No description provided for @transitionConsigneOeilGauche.
+  ///
+  /// In fr, this message translates to:
+  /// **'Maintenant, couvrez l\'œil droit et découvrez l\'œil gauche.'**
+  String get transitionConsigneOeilGauche;
+
+  /// No description provided for @jeSuisPretOeilGauche.
+  ///
+  /// In fr, this message translates to:
+  /// **'Je suis prêt — Démarrer l\'œil gauche'**
+  String get jeSuisPretOeilGauche;
+
+  /// No description provided for @scoreOeilDroitEnregistre.
+  ///
+  /// In fr, this message translates to:
+  /// **'Score Œil Droit : {score} / 10 (enregistré)'**
+  String scoreOeilDroitEnregistre(int score);
+
   /// No description provided for @continuerAvecGoogle.
   ///
   /// In fr, this message translates to:
@@ -5065,6 +5155,48 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Erreur lors du téléchargement : {error}'**
   String erreurLorsDuTelechargement(String error);
+
+  /// No description provided for @positionDeFixation.
+  ///
+  /// In fr, this message translates to:
+  /// **'Position de fixation'**
+  String get positionDeFixation;
+
+  /// No description provided for @fixezLaCroixRougeCoinEcran.
+  ///
+  /// In fr, this message translates to:
+  /// **'Fixez la croix rouge qui va apparaître dans le coin d\'écran.'**
+  String get fixezLaCroixRougeCoinEcran;
+
+  /// No description provided for @epreuveAcuiteVisuelleIa.
+  ///
+  /// In fr, this message translates to:
+  /// **'Épreuve d\'Acuité Visuelle IA'**
+  String get epreuveAcuiteVisuelleIa;
+
+  /// No description provided for @testAcuiteFormat.
+  ///
+  /// In fr, this message translates to:
+  /// **'Test Acuité : {eye}'**
+  String testAcuiteFormat(String eye);
+
+  /// No description provided for @prononcezLaLettreAHauteVoix.
+  ///
+  /// In fr, this message translates to:
+  /// **'Prononcez la lettre à haute voix'**
+  String get prononcezLaLettreAHauteVoix;
+
+  /// No description provided for @reculezJusquaCm.
+  ///
+  /// In fr, this message translates to:
+  /// **'Reculez jusqu\'à {dist} cm'**
+  String reculezJusquaCm(String dist);
+
+  /// No description provided for @expositionEblouissementFormat.
+  ///
+  /// In fr, this message translates to:
+  /// **'Exposition Éblouissement — {time}'**
+  String expositionEblouissementFormat(String time);
 }
 
 class _AppLocalizationsDelegate
