@@ -48,7 +48,7 @@ class _GazeCalibrationScreenState extends State<GazeCalibrationScreen> {
       _isCalibrating = true;
     });
 
-    await Future.delayed(const Duration(milliseconds: 900));
+    await Future.delayed(const Duration(milliseconds: 450));
 
     if (mounted) {
       setState(() {
@@ -82,8 +82,12 @@ class _GazeCalibrationScreenState extends State<GazeCalibrationScreen> {
               top: 20,
               left: 24,
               right: 24,
-              child: Container(
-                padding: const EdgeInsets.all(16),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(16),
@@ -115,6 +119,8 @@ class _GazeCalibrationScreenState extends State<GazeCalibrationScreen> {
                     ),
                   ],
                 ),
+              ),
+              ),
               ),
             ),
 
@@ -157,8 +163,10 @@ class _GazeCalibrationScreenState extends State<GazeCalibrationScreen> {
             // Completion view
             if (_isFinished)
               Center(
-                child: Container(
-                  margin: const EdgeInsets.all(32),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: Container(
+                    margin: const EdgeInsets.all(32),
                   padding: const EdgeInsets.all(28),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.12),
@@ -185,6 +193,7 @@ class _GazeCalibrationScreenState extends State<GazeCalibrationScreen> {
                       ),
                     ],
                   ),
+                ),
                 ),
               ),
           ],

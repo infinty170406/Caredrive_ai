@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -319,6 +320,7 @@ RÈGLES CLINIQUES ET DÉONTOLOGIQUES ABSOLUES :
     ScreeningExplanationResponse response,
     String? userId,
   ) async {
+    if (Firebase.apps.isEmpty) return;
     try {
       final docData = {
         'sessionId': input.sessionId,

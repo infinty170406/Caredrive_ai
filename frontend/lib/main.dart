@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'core/config/firebase_desktop_options.dart';
+import 'core/platform/desktop_capabilities.dart';
 import 'core/routes/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'core/device/device_metrics.dart';
@@ -18,17 +20,43 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final views = WidgetsBinding.instance.platformDispatcher.views;
-  final initialPpi = views.isEmpty ? 160.0 : DeviceMetrics.fromView(views.first).ppi;
+  final initialPpi = views.isEmpty
+      ? (DesktopCapabilities.isDesktop ? 110.0 : 160.0)
+      : DeviceMetrics.fromView(
+          views.first,
+          diagonalInches: DesktopCapabilities.defaultScreenDiagonalInches,
+        ).ppi;
 
-  // Initialize Firebase BEFORE runApp() - required for Firebase services to be available
-  await Firebase.initializeApp();
-  debugPrint('[CareDrive][Startup] Firebase initialized');
+  // Initialize Firebase BEFORE runApp() when supported by the current platform.
+  // On Windows/Web, pass --dart-define=FIREBASE_* or configure firebase_options.dart.
+  if (DesktopCapabilities.supportsNativeFirebase) {
+    try {
+      final desktopOptions = FirebaseDesktopOptions.currentPlatformOrNull;
+      if (desktopOptions != null) {
+        await Firebase.initializeApp(options: desktopOptions);
+      } else {
+        await Firebase.initializeApp();
+      }
+      debugPrint('[CareDrive][Startup] Firebase initialized');
+    } catch (e) {
+      debugPrint(
+        '[CareDrive][Startup] Firebase initialization skipped/failed on this platform: $e',
+      );
+    }
+  } else {
+    debugPrint(
+      '[CareDrive][Startup] Native Firebase SDK unavailable on this desktop OS; continuing in local/backend mode.',
+    );
+  }
 
   // runApp() immediately - NO Firestore reads before this point
   runApp(ProviderScope(
     overrides: [
       screeningContextProvider.overrideWith(
-        (ref) => ScreeningContextNotifier(initialPpi: initialPpi),
+        (ref) => ScreeningContextNotifier(
+          initialPpi: initialPpi,
+          initialDistanceCm: DesktopCapabilities.defaultWorkingDistanceCm,
+        ),
       ),
       // Start with null candidate - will be restored asynchronously after runApp()
       candidateProvider.overrideWith((ref) => CandidateNotifier(null)),
@@ -44,6 +72,7 @@ void main() async {
 }
 
 Future<void> _restoreCandidateAsync() async {
+  if (Firebase.apps.isEmpty) return;
   try {
     final fbUser = FirebaseAuth.instance.currentUser;
     if (fbUser != null) {

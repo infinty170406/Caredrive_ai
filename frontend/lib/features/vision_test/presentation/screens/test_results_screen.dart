@@ -10,6 +10,7 @@ import '../../../../core/ai/gemini_screening_service.dart';
 import '../../../../core/ai/deterministic_screening_explainer.dart';
 import '../widgets/patient_explanation_widget.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 import '../../../../core/services/firestore_service.dart';
 import '../../../../core/widgets/caredrive_button.dart';
 import '../../domain/entities/driver_candidate.dart';
@@ -350,163 +351,281 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              AppLocalizations.of(context)!.resultatsDeLevaluation,
-              style: Theme.of(context).textTheme.headlineLarge,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              AppLocalizations.of(context)!.testEffectuePourCandidateClass(candidate?.fullName ?? profile?.name ?? 'Utilisateur', candidate != null ? ' — classe ${candidate.licenseClassTargeted.code}' : ''),
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: AppColors.onSurfaceVariant,
-                  ),
-            ),
-            const SizedBox(height: 32),
-            _buildScoreCircle(
-                context, score, scoreColor, statusLabel, statusIcon),
-            const SizedBox(height: 32),
+      body: DesktopCenteredContent(
+        maxWidth: 1120,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 820;
 
-            // ── verdict réglementaire ────────────────────────
-            if (verdict.items.isNotEmpty) ...[
-              _buildVerdictPanel(context, verdict),
-              const SizedBox(height: 24),
-            ],
-
-            // ── detailed scores ────────────────────────────
-            _buildScoreDetail(
-              context,
-              AppLocalizations.of(context)!.acuiteVisuelleOdTitle,
-              '${session.scoreOD.toStringAsFixed(1)}/10',
-              _colorForScore(session.scoreOD),
-              Icons.visibility,
-            ),
-            const SizedBox(height: 12),
-            _buildScoreDetail(
-              context,
-              AppLocalizations.of(context)!.acuiteVisuelleOgTitle,
-              '${session.scoreOG.toStringAsFixed(1)}/10',
-              _colorForScore(session.scoreOG),
-              Icons.visibility,
-            ),
-            if (session.lowVisionOD != null) ...[
-              const SizedBox(height: 12),
+            final scoreDetails = <Widget>[
               _buildScoreDetail(
                 context,
-                AppLocalizations.of(context)!.basseVisionOdTitle,
-                session.lowVisionOD!.allPassed ? AppLocalizations.of(context)!.reussiLabel : AppLocalizations.of(context)!.echoueLabel,
-                session.lowVisionOD!.allPassed
-                    ? AppColors.success
-                    : AppColors.error,
-                Icons.front_hand,
+                AppLocalizations.of(context)!.acuiteVisuelleOdTitle,
+                '${session.scoreOD.toStringAsFixed(1)}/10',
+                _colorForScore(session.scoreOD),
+                Icons.visibility,
               ),
-            ],
-            if (session.lowVisionOG != null) ...[
-              const SizedBox(height: 12),
               _buildScoreDetail(
                 context,
-                AppLocalizations.of(context)!.basseVisionOgTitle,
-                session.lowVisionOG!.allPassed ? AppLocalizations.of(context)!.reussiLabel : AppLocalizations.of(context)!.echoueLabel,
-                session.lowVisionOG!.allPassed
+                AppLocalizations.of(context)!.acuiteVisuelleOgTitle,
+                '${session.scoreOG.toStringAsFixed(1)}/10',
+                _colorForScore(session.scoreOG),
+                Icons.visibility,
+              ),
+              if (session.lowVisionOD != null)
+                _buildScoreDetail(
+                  context,
+                  AppLocalizations.of(context)!.basseVisionOdTitle,
+                  session.lowVisionOD!.allPassed
+                      ? AppLocalizations.of(context)!.reussiLabel
+                      : AppLocalizations.of(context)!.echoueLabel,
+                  session.lowVisionOD!.allPassed
+                      ? AppColors.success
+                      : AppColors.error,
+                  Icons.front_hand,
+                ),
+              if (session.lowVisionOG != null)
+                _buildScoreDetail(
+                  context,
+                  AppLocalizations.of(context)!.basseVisionOgTitle,
+                  session.lowVisionOG!.allPassed
+                      ? AppLocalizations.of(context)!.reussiLabel
+                      : AppLocalizations.of(context)!.echoueLabel,
+                  session.lowVisionOG!.allPassed
+                      ? AppColors.success
+                      : AppColors.error,
+                  Icons.front_hand,
+                ),
+              _buildScoreDetail(
+                context,
+                AppLocalizations.of(context)!.visionDesCouleursTitle,
+                '${session.colorVisionCorrectCount}/${session.colorVisionResults.length}',
+                session.colorVisionScore >= 7
                     ? AppColors.success
                     : AppColors.error,
-                Icons.front_hand,
+                Icons.palette_outlined,
               ),
-            ],
-            const SizedBox(height: 12),
-            _buildScoreDetail(
-              context,
-              AppLocalizations.of(context)!.visionDesCouleursTitle,
-              '${session.colorVisionCorrectCount}/${session.colorVisionResults.length}',
-              session.colorVisionScore >= 7 ? AppColors.success : AppColors.error,
-              Icons.palette_outlined,
-            ),
-            const SizedBox(height: 12),
-            _buildScoreDetail(
-              context,
-              AppLocalizations.of(context)!.resistanceALeblouissementTitle,
-              session.meanRecoveryTimeSeconds != null
-                  ? '${session.meanRecoveryTimeSeconds!.toStringAsFixed(1)} s'
-                  : '${session.glareScore.toStringAsFixed(1)}/10',
-              session.meanRecoveryTimeSeconds != null
-                  ? (session.meanRecoveryTimeSeconds! <= 30.0 ? AppColors.success : AppColors.error)
-                  : _colorForScore(session.glareScore),
-              Icons.nightlight_round,
-            ),
-            if (session.visualFieldOD != null || session.visualFieldOG != null) ...[
-              const SizedBox(height: 24),
-              _buildVisualFieldSection(context, session),
-            ],
-            const SizedBox(height: 32),
+              _buildScoreDetail(
+                context,
+                AppLocalizations.of(context)!.resistanceALeblouissementTitle,
+                session.meanRecoveryTimeSeconds != null
+                    ? '${session.meanRecoveryTimeSeconds!.toStringAsFixed(1)} s'
+                    : '${session.glareScore.toStringAsFixed(1)}/10',
+                session.meanRecoveryTimeSeconds != null
+                    ? (session.meanRecoveryTimeSeconds! <= 30.0
+                        ? AppColors.success
+                        : AppColors.error)
+                    : _colorForScore(session.glareScore),
+                Icons.nightlight_round,
+              ),
+              if (session.visualFieldOD != null)
+                _buildScoreDetail(
+                  context,
+                  'Champ Visuel OD (${session.visualFieldOD!.stimuliSeen}/${session.visualFieldOD!.stimuliPresented} vus)',
+                  '${session.visualFieldOD!.horizontalExtentDeg}°',
+                  session.visualFieldOD!.horizontalExtentDeg >= 120
+                      ? AppColors.success
+                      : AppColors.error,
+                  Icons.grid_view_rounded,
+                ),
+              if (session.visualFieldOG != null)
+                _buildScoreDetail(
+                  context,
+                  'Champ Visuel OG (${session.visualFieldOG!.stimuliSeen}/${session.visualFieldOG!.stimuliPresented} vus)',
+                  '${session.visualFieldOG!.horizontalExtentDeg}°',
+                  session.visualFieldOG!.horizontalExtentDeg >= 120
+                      ? AppColors.success
+                      : AppColors.error,
+                  Icons.grid_view_rounded,
+                ),
+            ];
 
-            // ── AI analysis ────────────────────────────────
-            _buildAIAnalysis(context, status),
-            const SizedBox(height: 24),
-
-            // ── actions ────────────────────────────────────
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () => context.go('/dashboard'),
-                icon: const Icon(Icons.home),
-                label: Text(AppLocalizations.of(context)!.retourAuTableauDeBord1),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppColors.onPrimary,
-                  minimumSize: const Size.fromHeight(48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(9999),
+            final detailRows = <Widget>[];
+            if (isWide) {
+              for (int i = 0; i < scoreDetails.length; i += 2) {
+                detailRows.add(
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: scoreDetails[i]),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: i + 1 < scoreDetails.length
+                            ? scoreDetails[i + 1]
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
                   ),
+                );
+                if (i + 2 < scoreDetails.length) {
+                  detailRows.add(const SizedBox(height: 12));
+                }
+              }
+            } else {
+              for (int i = 0; i < scoreDetails.length; i++) {
+                detailRows.add(scoreDetails[i]);
+                if (i + 1 < scoreDetails.length) {
+                  detailRows.add(const SizedBox(height: 12));
+                }
+              }
+            }
+
+            final dashboardButton = ElevatedButton.icon(
+              onPressed: () => context.go('/dashboard'),
+              icon: const Icon(Icons.home),
+              label: Text(AppLocalizations.of(context)!.retourAuTableauDeBord1),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: AppColors.onPrimary,
+                minimumSize: const Size.fromHeight(48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(9999),
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _exportPdf,
-                icon: const Icon(Icons.picture_as_pdf_rounded),
-                label: Text(AppLocalizations.of(context)!.telechargerLeRapportPdfButton),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.primary,
-                  side: const BorderSide(color: AppColors.primary),
-                  minimumSize: const Size.fromHeight(48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(9999),
-                  ),
+            );
+
+            final pdfButton = OutlinedButton.icon(
+              onPressed: _exportPdf,
+              icon: const Icon(Icons.picture_as_pdf_rounded),
+              label: Text(AppLocalizations.of(context)!.telechargerLeRapportPdfButton),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.primary),
+                minimumSize: const Size.fromHeight(48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(9999),
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            if (status == AptitudeStatus.inapte ||
-                status == AptitudeStatus.conditionnel)
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    const facebookUrl = 'https://www.facebook.com/share/1Bw5j5WQcp/';
-                    final uri = Uri.parse(facebookUrl);
-                    if (await canLaunchUrl(uri)) {
-                      await launchUrl(uri, mode: LaunchMode.externalApplication);
-                    }
-                  },
-                  icon: const Icon(Icons.local_hospital),
-                  label: Text(AppLocalizations.of(context)!.trouverUnMedecin),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primary,
-                    side: const BorderSide(color: AppColors.primary),
-                    minimumSize: const Size.fromHeight(48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(9999),
+            );
+
+            final showDoctorButton = status == AptitudeStatus.inapte ||
+                status == AptitudeStatus.conditionnel;
+            final doctorButton = OutlinedButton.icon(
+              onPressed: () async {
+                const facebookUrl = 'https://www.facebook.com/share/1Bw5j5WQcp/';
+                final uri = Uri.parse(facebookUrl);
+                if (await canLaunchUrl(uri)) {
+                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                }
+              },
+              icon: const Icon(Icons.local_hospital),
+              label: Text(AppLocalizations.of(context)!.trouverUnMedecin),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.primary),
+                minimumSize: const Size.fromHeight(48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(9999),
+                ),
+              ),
+            );
+
+            return SingleChildScrollView(
+              padding: EdgeInsets.symmetric(
+                horizontal: isWide ? 32 : 20,
+                vertical: isWide ? 28 : 20,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    AppLocalizations.of(context)!.resultatsDeLevaluation,
+                    style: Theme.of(context).textTheme.headlineLarge,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    AppLocalizations.of(context)!.testEffectuePourCandidateClass(
+                      candidate != null
+                          ? ' — classe ${candidate.licenseClassTargeted.code}'
+                          : '',
+                      candidate?.fullName.isNotEmpty == true
+                          ? candidate!.fullName
+                          : (profile?.name ?? 'Utilisateur'),
                     ),
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          color: AppColors.onSurfaceVariant,
+                        ),
                   ),
-                ),
+                  const SizedBox(height: 24),
+
+                  // ── Score + Verdict réglementaire (2 colonnes sur Desktop) ──
+                  if (isWide && verdict.items.isNotEmpty)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 280,
+                          padding: const EdgeInsets.all(24),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: AppColors.outlineVariant.withValues(alpha: 0.4),
+                            ),
+                          ),
+                          child: _buildScoreCircle(
+                            context,
+                            score,
+                            scoreColor,
+                            statusLabel,
+                            statusIcon,
+                          ),
+                        ),
+                        const SizedBox(width: 20),
+                        Expanded(child: _buildVerdictPanel(context, verdict)),
+                      ],
+                    )
+                  else ...[
+                    _buildScoreCircle(
+                        context, score, scoreColor, statusLabel, statusIcon),
+                    const SizedBox(height: 32),
+                    if (verdict.items.isNotEmpty) ...[
+                      _buildVerdictPanel(context, verdict),
+                      const SizedBox(height: 24),
+                    ],
+                  ],
+
+                  const SizedBox(height: 24),
+
+                  // ── detailed scores (grille 2 colonnes sur Desktop) ──
+                  ...detailRows,
+
+                  if (session.visualFieldOD != null ||
+                      session.visualFieldOG != null) ...[
+                    const SizedBox(height: 24),
+                    _buildVisualFieldSection(context, session),
+                  ],
+                  const SizedBox(height: 32),
+
+                  // ── AI analysis ────────────────────────────────
+                  _buildAIAnalysis(context, status),
+                  const SizedBox(height: 24),
+
+                  // ── actions ────────────────────────────────────
+                  if (isWide)
+                    Row(
+                      children: [
+                        Expanded(child: dashboardButton),
+                        const SizedBox(width: 12),
+                        Expanded(child: pdfButton),
+                        if (showDoctorButton) ...[
+                          const SizedBox(width: 12),
+                          Expanded(child: doctorButton),
+                        ],
+                      ],
+                    )
+                  else ...[
+                    SizedBox(width: double.infinity, child: dashboardButton),
+                    const SizedBox(height: 12),
+                    SizedBox(width: double.infinity, child: pdfButton),
+                    const SizedBox(height: 12),
+                    if (showDoctorButton)
+                      SizedBox(width: double.infinity, child: doctorButton),
+                  ],
+                ],
               ),
-          ],
+            );
+          },
         ),
       ),
     );

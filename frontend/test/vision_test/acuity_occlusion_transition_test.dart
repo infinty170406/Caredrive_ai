@@ -41,11 +41,12 @@ void main() {
     // Au début, on est sur OD, aucune modale de transition
     expect(find.byKey(const Key('btn_confirm_eye_transition')), findsNothing);
 
-    // Répondre aux 30 lettres de l'œil droit (24 correctes, 6 fausses = 80% de réussite)
+    // Répondre aux lettres de l'œil droit (80% de réussite : 8/10)
+    final expectedCorrect = (kTotalOptotypesPerEye * 0.8).round();
     for (int i = 0; i < kTotalOptotypesPerEye; i++) {
       final session = container.read(testSessionProvider);
       final currentLetter = session.currentLetter;
-      final shouldBeCorrect = i < 24; // 24 correctes sur 30 = 80%
+      final shouldBeCorrect = i < expectedCorrect;
       final answerLetter = shouldBeCorrect
           ? currentLetter
           : (currentLetter == '↑' ? '↓' : '↑');
@@ -65,17 +66,17 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    // 1. Vérifier que l'OD est terminé et son score est figé à 24/30 (80%)
+    // 1. Vérifier que l'OD est terminé et son score est figé à 80%
     final sessionOD = container.read(testSessionProvider);
     expect(sessionOD.letterTestsOD.length, equals(kTotalOptotypesPerEye));
-    expect(sessionOD.letterTestsOD.where((t) => t.isCorrect).length, equals(24));
+    expect(sessionOD.letterTestsOD.where((t) => t.isCorrect).length, equals(expectedCorrect));
     expect(sessionOD.currentEye, equals(EyeSide.og));
 
     // 2. Vérifier que la modale de transition explicite s'affiche
     final transitionBtn = find.byKey(const Key('btn_confirm_eye_transition'));
     expect(transitionBtn, findsOneWidget);
     expect(find.text("Test de l'œil droit terminé"), findsOneWidget);
-    expect(find.text("Score Œil Droit : 24 / 30 (enregistré)"), findsOneWidget);
+    expect(find.text("Score Œil Droit : $expectedCorrect / $kTotalOptotypesPerEye (enregistré)"), findsOneWidget);
     expect(find.text("Maintenant, couvrez l'œil droit et découvrez l'œil gauche."), findsOneWidget);
 
     // 3. Vérifier que la confirmation démarre l'OG et retire la modale
@@ -102,10 +103,10 @@ void main() {
     await tester.tap(find.byKey(btnKeyOG));
     await tester.pump();
 
-    // 6. Vérifier l'isolation stricte des données : OD reste intact à 30 items et 24 corrects
+    // 6. Vérifier l'isolation stricte des données : OD reste intact
     final sessionOGAfter = container.read(testSessionProvider);
     expect(sessionOGAfter.letterTestsOD.length, equals(kTotalOptotypesPerEye));
-    expect(sessionOGAfter.letterTestsOD.where((t) => t.isCorrect).length, equals(24));
+    expect(sessionOGAfter.letterTestsOD.where((t) => t.isCorrect).length, equals(expectedCorrect));
     expect(sessionOGAfter.letterTestsOG.length, equals(1));
     expect(sessionOGAfter.letterTestsOG.first.isCorrect, isTrue);
   });

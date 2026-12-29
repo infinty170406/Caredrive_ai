@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import '../../../../core/ai/screening_explanation_models.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/platform/desktop_capabilities.dart';
 import '../../domain/entities/driver_candidate.dart';
 import '../../domain/entities/test_entities.dart';
 import '../../domain/services/scoring_engine.dart';
@@ -46,21 +47,38 @@ class _PatientExplanationWidgetState extends State<PatientExplanationWidget> {
   }
 
   void _initTts() {
-    _flutterTts.setCompletionHandler(() {
-      if (mounted) setState(() => _isPlayingTts = false);
-    });
-    _flutterTts.setErrorHandler((msg) {
-      if (mounted) setState(() => _isPlayingTts = false);
-    });
+    if (!DesktopCapabilities.supportsNativeTts) return;
+    try {
+      _flutterTts.setCompletionHandler(() {
+        if (mounted) setState(() => _isPlayingTts = false);
+      });
+      _flutterTts.setErrorHandler((msg) {
+        if (mounted) setState(() => _isPlayingTts = false);
+      });
+    } catch (_) {}
   }
 
   @override
   void dispose() {
-    _flutterTts.stop();
+    if (DesktopCapabilities.supportsNativeTts) {
+      try {
+        _flutterTts.stop();
+      } catch (_) {}
+    }
     super.dispose();
   }
 
   Future<void> _toggleTts() async {
+    if (!DesktopCapabilities.supportsNativeTts) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Lecture vocale non disponible sur Linux Desktop.'),
+          ),
+        );
+      }
+      return;
+    }
     if (_isPlayingTts) {
       await _flutterTts.stop();
       if (mounted) setState(() => _isPlayingTts = false);

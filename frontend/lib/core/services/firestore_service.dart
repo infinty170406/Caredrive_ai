@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../features/profile/domain/entities/user_profile.dart';
@@ -12,6 +13,8 @@ class FirestoreService {
   static final FirestoreService _instance = FirestoreService._internal();
   factory FirestoreService() => _instance;
   FirestoreService._internal();
+
+  bool get isAvailable => Firebase.apps.isNotEmpty;
 
   FirebaseFirestore get _db => FirebaseFirestore.instance;
   FirebaseAuth get _auth => FirebaseAuth.instance;
@@ -29,6 +32,7 @@ class FirestoreService {
 
   /// Getter pour l'UID courant de l'utilisateur authentifié
   String get currentUid {
+    if (!isAvailable) return 'guest_user';
     final user = FirebaseAuth.instance.currentUser;
     if (user != null && user.uid.isNotEmpty) {
       return user.uid;
@@ -38,7 +42,7 @@ class FirestoreService {
 
   /// Recherche un document utilisateur existant par son e-mail dans Firestore
   static Future<String?> findUidByEmail(String email) async {
-    if (email.isEmpty) return null;
+    if (email.isEmpty || Firebase.apps.isEmpty) return null;
     try {
       final snap = await FirebaseFirestore.instance
           .collection('users')
@@ -69,6 +73,7 @@ class FirestoreService {
     String role = 'ROLE_PATIENT',
     String authProvider = 'firebase_auth',
   }) async {
+    if (!isAvailable) return;
     try {
       final cleanEmail = email.toLowerCase().trim();
 
@@ -117,6 +122,7 @@ class FirestoreService {
 
   /// Récupère les données du document utilisateur depuis Firestore
   Future<Map<String, dynamic>?> getUserProfile(String uid) async {
+    if (!isAvailable) return null;
     try {
       final docSnap = await _db.collection('users').doc(uid).get();
       if (docSnap.exists) {
@@ -199,6 +205,7 @@ class FirestoreService {
     required String uid,
     required DriverCandidate candidate,
   }) async {
+    if (!isAvailable) return;
     try {
       String effectiveUid = uid;
       if (effectiveUid == 'guest_user' || effectiveUid.isEmpty) {
@@ -224,6 +231,7 @@ class FirestoreService {
 
   /// Récupère les données du candidat conducteur depuis la sous-collection Firestore `users/{uid}/driver_profile/data`
   Future<DriverCandidate?> getDriverCandidate(String uid) async {
+    if (!isAvailable) return null;
     try {
       String effectiveUid = uid;
       if (effectiveUid == 'guest_user' || effectiveUid.isEmpty) {
@@ -259,6 +267,7 @@ class FirestoreService {
     String? userEmail,
     Map<String, dynamic>? aiReportData,
   }) async {
+    if (!isAvailable) return;
     try {
       final uid = currentUid;
       final effectiveEmail = (userEmail != null && userEmail.isNotEmpty)
@@ -320,6 +329,7 @@ class FirestoreService {
 
   /// Récupère une session de dépistage par son ID depuis Firestore
   Future<Map<String, dynamic>?> getScreeningSession(String sessionId) async {
+    if (!isAvailable) return null;
     try {
       final docSnap = await _db.collection('screenings').doc(sessionId).get();
       if (docSnap.exists) {
@@ -333,6 +343,7 @@ class FirestoreService {
 
   /// Récupère l'historique des dépistages visuels enregistrés dans Firestore
   Future<List<Map<String, dynamic>>> getScreeningsHistory({String? uid, String? email}) async {
+    if (!isAvailable) return [];
     final Map<String, Map<String, dynamic>> resultsMap = {};
     try {
       final targetUid = uid ?? currentUid;

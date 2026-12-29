@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -152,6 +153,7 @@ class TestHistoryNotifier extends StateNotifier<List<TestHistoryItem>> {
 
   /// Charge et synchronise l'historique des sessions depuis Firebase Firestore
   Future<void> loadFromFirestore({String? uid, String? email}) async {
+    if (Firebase.apps.isEmpty) return;
     try {
       final currentFbUser = FirebaseAuth.instance.currentUser;
       final targetUid = uid ?? currentFbUser?.uid;

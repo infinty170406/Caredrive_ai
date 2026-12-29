@@ -1,6 +1,7 @@
 import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../domain/entities/test_entities.dart';
@@ -8,6 +9,7 @@ import '../providers/fatigue_provider.dart';
 import 'reading_speed_test_screen.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/caredrive_button.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 enum LandoltDirection { up, down, left, right }
 
 class ContrastAcuityTestScreen extends ConsumerStatefulWidget {
@@ -117,7 +119,41 @@ class _ContrastAcuityTestScreenState
         ? _contrastLevels[_currentLevelIndex]
         : 0.05;
 
-    return Scaffold(
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        final key = event.logicalKey;
+
+        if (_isTestFinished) {
+          if (key == LogicalKeyboardKey.enter ||
+              key == LogicalKeyboardKey.space) {
+            _proceedToReadingTest();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        }
+
+        if (key == LogicalKeyboardKey.arrowUp) {
+          _userAnswer(LandoltDirection.up);
+          return KeyEventResult.handled;
+        }
+        if (key == LogicalKeyboardKey.arrowDown) {
+          _userAnswer(LandoltDirection.down);
+          return KeyEventResult.handled;
+        }
+        if (key == LogicalKeyboardKey.arrowLeft) {
+          _userAnswer(LandoltDirection.left);
+          return KeyEventResult.handled;
+        }
+        if (key == LogicalKeyboardKey.arrowRight) {
+          _userAnswer(LandoltDirection.right);
+          return KeyEventResult.handled;
+        }
+
+        return KeyEventResult.ignored;
+      },
+      child: Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         backgroundColor: AppColors.surface,
@@ -147,9 +183,11 @@ class _ContrastAcuityTestScreenState
         ),
       ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20.0),
-          child: Column(
+        child: DesktopCenteredContent(
+          maxWidth: 720,
+          child: Padding(
+            padding: const EdgeInsets.all(20.0),
+            child: Column(
             children: [
               // Step Indicator Badge
               Container(
@@ -236,42 +274,48 @@ class _ContrastAcuityTestScreenState
 
               // Dark Optometric Canvas Box for Landolt Stimulus
               if (!_isTestFinished)
-                Container(
-                  width: double.infinity,
-                  height: 240,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0F172A),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.primaryNavy.withValues(alpha: 0.3)),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Colors.black26,
-                        blurRadius: 12,
-                        offset: Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  child: Center(
-                    child: Transform.rotate(
-                      angle: _getRotationAngle(_currentDirection),
-                      child: CustomPaint(
-                        size: const Size(120, 120),
-                        painter: _LandoltRingPainter(
-                          color: Colors.white.withValues(alpha: contrastRatio),
+                Flexible(
+                  child: Container(
+                    width: double.infinity,
+                    constraints: const BoxConstraints(
+                      minHeight: 150,
+                      maxHeight: 240,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0F172A),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppColors.primaryNavy.withValues(alpha: 0.3)),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Colors.black26,
+                          blurRadius: 12,
+                          offset: Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: Center(
+                      child: Transform.rotate(
+                        angle: _getRotationAngle(_currentDirection),
+                        child: CustomPaint(
+                          size: const Size(110, 110),
+                          painter: _LandoltRingPainter(
+                            color: Colors.white.withValues(alpha: contrastRatio),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
 
-              const Spacer(),
+              const SizedBox(height: 16),
 
               // Directional Controls (Up, Down, Left, Right)
               if (!_isTestFinished)
                 Column(
                   children: [
                     IconButton(
-                      iconSize: 60,
+                      iconSize: 52,
+                      padding: EdgeInsets.zero,
                       icon: const Icon(Icons.arrow_circle_up_rounded, color: AppColors.primaryNavy),
                       onPressed: () => _userAnswer(LandoltDirection.up),
                     ),
@@ -279,20 +323,23 @@ class _ContrastAcuityTestScreenState
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         IconButton(
-                          iconSize: 60,
+                          iconSize: 52,
+                          padding: EdgeInsets.zero,
                           icon: const Icon(Icons.arrow_circle_left_rounded, color: AppColors.primaryNavy),
                           onPressed: () => _userAnswer(LandoltDirection.left),
                         ),
-                        const SizedBox(width: 60),
+                        const SizedBox(width: 52),
                         IconButton(
-                          iconSize: 60,
+                          iconSize: 52,
+                          padding: EdgeInsets.zero,
                           icon: const Icon(Icons.arrow_circle_right_rounded, color: AppColors.primaryNavy),
                           onPressed: () => _userAnswer(LandoltDirection.right),
                         ),
                       ],
                     ),
                     IconButton(
-                      iconSize: 60,
+                      iconSize: 52,
+                      padding: EdgeInsets.zero,
                       icon: const Icon(Icons.arrow_circle_down_rounded, color: AppColors.primaryNavy),
                       onPressed: () => _userAnswer(LandoltDirection.down),
                     ),
@@ -332,6 +379,8 @@ class _ContrastAcuityTestScreenState
             ],
           ),
         ),
+        ),
+      ),
       ),
     );
   }

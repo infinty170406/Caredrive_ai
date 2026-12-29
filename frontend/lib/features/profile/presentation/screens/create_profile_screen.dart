@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/caredrive_button.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 import '../../../../core/auth/session_manager.dart';
 import '../../../../core/services/firebase_auth_service.dart';
 import '../../../../core/services/firestore_service.dart';
@@ -179,7 +180,7 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
     }
     calculatedAge = calculatedAge.clamp(16, 120);
 
-    final uid = FirebaseAuthService().auth.currentUser?.uid ?? FirestoreService.hashEmail(email);
+    final uid = FirebaseAuthService().currentUserOrNull?.uid ?? FirestoreService.hashEmail(email);
 
     try {
       await FirestoreService().saveOrUpdateUserProfile(
@@ -357,24 +358,26 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
     }
 
     try {
-      // 1. Création du compte dans Firebase Auth
+      // 1. Création du compte dans Firebase Auth (si SDK Firebase initialisé)
       UserCredential? userCred;
-      try {
-        userCred = await FirebaseAuthService().createUserWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
-      } catch (e) {
-        debugPrint('REGISTER_LOG: Note Firebase Auth: $e');
+      if (FirebaseAuthService().isFirebaseInitialized) {
         try {
-          userCred = await FirebaseAuthService().signInWithEmailAndPassword(
+          userCred = await FirebaseAuthService().createUserWithEmailAndPassword(
             email: email,
             password: password,
           );
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('REGISTER_LOG: Note Firebase Auth: $e');
+          try {
+            userCred = await FirebaseAuthService().signInWithEmailAndPassword(
+              email: email,
+              password: password,
+            );
+          } catch (_) {}
+        }
       }
 
-      final uid = userCred?.user?.uid ?? FirebaseAuthService().auth.currentUser?.uid ?? FirestoreService.hashEmail(email);
+      final uid = userCred?.user?.uid ?? FirebaseAuthService().currentUserOrNull?.uid ?? FirestoreService.hashEmail(email);
 
       // 2. Sauvegarde distante dans Firestore avec l'UID de ce nouvel utilisateur
       try {
@@ -473,9 +476,11 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
         centerTitle: true,
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Column(
+        child: DesktopCenteredContent(
+          maxWidth: 640,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(
             children: [
               const SizedBox(height: 16),
               if (!isEditMode) _buildStepProgressHeader(),
@@ -533,6 +538,7 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
               const SizedBox(height: 32),
             ],
           ),
+        ),
         ),
       ),
     );
@@ -817,9 +823,10 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
   Widget _buildStep2OtpForm() {
     final l10n = AppLocalizations.of(context)!;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
+          width: double.infinity,
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             color: AppColors.surfaceContainerLow,

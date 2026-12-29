@@ -4,8 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/guided_tour_provider.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 import '../../../../core/widgets/interactive_app_tutorial_overlay.dart';
-import '../../../../core/widgets/modern_bottom_nav.dart';
 import '../providers/screening_verdict_provider.dart';
 import '../providers/test_session_provider.dart';
 import '../providers/fatigue_provider.dart';
@@ -74,7 +74,9 @@ class _MedicalCertificateScreenState
 
     final candidate = ref.watch(candidateProvider);
     if (candidate == null) {
-      return Scaffold(
+      return DesktopAdaptiveScaffold(
+        currentIndex: 3,
+        maxContentWidth: 760,
         backgroundColor: AppColors.background,
         appBar: AppBar(
           title: Text(AppLocalizations.of(context)!.attestationsCertificats,
@@ -85,7 +87,6 @@ class _MedicalCertificateScreenState
             onPressed: () => context.canPop() ? context.pop() : context.go('/dashboard'),
           ),
         ),
-        bottomNavigationBar: const ModernBottomNav(currentIndex: 3),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -123,7 +124,9 @@ class _MedicalCertificateScreenState
 
     return Stack(
       children: [
-        Scaffold(
+        DesktopAdaptiveScaffold(
+          currentIndex: 3,
+          maxContentWidth: 920,
           backgroundColor: AppColors.background,
           appBar: AppBar(
             title: Text(AppLocalizations.of(context)!.attestationsCertificats,
@@ -134,7 +137,6 @@ class _MedicalCertificateScreenState
               onPressed: () => context.canPop() ? context.pop() : context.go('/dashboard'),
             ),
           ),
-          bottomNavigationBar: const ModernBottomNav(currentIndex: 3),
           body: SingleChildScrollView(
             padding: const EdgeInsets.all(20),
             child: Column(

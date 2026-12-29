@@ -1,11 +1,14 @@
 import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../../../../core/platform/desktop_capabilities.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/tutorial_storage_service.dart';
 import '../../../../core/widgets/caredrive_button.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 import '../../../../core/widgets/glass_card.dart';
 import '../../../profile/presentation/providers/profile_provider.dart';
 class FirstTimeTutorialScreen extends ConsumerStatefulWidget {
@@ -62,13 +65,33 @@ class _FirstTimeTutorialScreenState extends ConsumerState<FirstTimeTutorialScree
   }
 
   Future<void> _checkPermissions() async {
-    final cam = await Permission.camera.status;
-    final stor = await Permission.storage.status;
-    if (mounted) {
-      setState(() {
-        _cameraGranted = cam.isGranted;
-        _storageGranted = stor.isGranted;
-      });
+    if (!DesktopCapabilities.supportsPermissionHandler) {
+      if (mounted) {
+        setState(() {
+          _cameraGranted = true;
+          _storageGranted = true;
+        });
+      }
+      return;
+    }
+    try {
+      final cam = await Permission.camera.status;
+      final stor = DesktopCapabilities.isMobile
+          ? await Permission.storage.status
+          : PermissionStatus.granted;
+      if (mounted) {
+        setState(() {
+          _cameraGranted = cam.isGranted;
+          _storageGranted = stor.isGranted;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _cameraGranted = true;
+          _storageGranted = true;
+        });
+      }
     }
   }
 
@@ -113,32 +136,69 @@ class _FirstTimeTutorialScreenState extends ConsumerState<FirstTimeTutorialScree
   }
 
   Future<void> _requestPermissions() async {
-    final camStatus = await Permission.camera.request();
-    final storStatus = await Permission.storage.request();
-    if (mounted) {
-      setState(() {
-        _cameraGranted = camStatus.isGranted;
-        _storageGranted = storStatus.isGranted;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            camStatus.isGranted
-                ? AppLocalizations.of(context)!.autorisationsAccordeesAvecSucces
-                : AppLocalizations.of(context)!.autorisationsRefusees,
+    if (!DesktopCapabilities.supportsPermissionHandler) {
+      if (mounted) {
+        setState(() {
+          _cameraGranted = true;
+          _storageGranted = true;
+        });
+      }
+      return;
+    }
+    try {
+      final camStatus = await Permission.camera.request();
+      final storStatus = DesktopCapabilities.isMobile
+          ? await Permission.storage.request()
+          : PermissionStatus.granted;
+      if (mounted) {
+        setState(() {
+          _cameraGranted = camStatus.isGranted;
+          _storageGranted = storStatus.isGranted;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              camStatus.isGranted
+                  ? AppLocalizations.of(context)!.autorisationsAccordeesAvecSucces
+                  : AppLocalizations.of(context)!.autorisationsRefusees,
+            ),
+            behavior: SnackBarBehavior.floating,
           ),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _cameraGranted = true;
+          _storageGranted = true;
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+          _nextPage();
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowLeft &&
+            _currentIndex > 0) {
+          _previousPage();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Column(
+        child: DesktopCenteredContent(
+          maxWidth: 780,
+          child: Column(
           children: [
             // ── Top Navigation Bar (Back, Step Indicator & Skip) ──
             Padding(
@@ -237,22 +297,21 @@ class _FirstTimeTutorialScreenState extends ConsumerState<FirstTimeTutorialScree
 
                   // Bottom Action Buttons
                   if (_currentIndex < 8)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: CaredriveButton(
-                            label: AppLocalizations.of(context)!.continuerLexploration,
-                            icon: Icons.arrow_forward_rounded,
-                            onPressed: _nextPage,
-                          ),
-                        ),
-                      ],
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: CaredriveButton(
+                        label: AppLocalizations.of(context)!.continuerLexploration,
+                        icon: Icons.arrow_forward_rounded,
+                        onPressed: _nextPage,
+                      ),
                     ),
                 ],
               ),
             ),
           ],
         ),
+        ),
+      ),
       ),
     );
   }
@@ -940,8 +999,16 @@ class _FirstTimeTutorialScreenState extends ConsumerState<FirstTimeTutorialScree
             icon: Icons.camera_alt_rounded,
             isGranted: _cameraGranted,
             onTap: () async {
-              final status = await Permission.camera.request();
-              if (mounted) setState(() => _cameraGranted = status.isGranted);
+              if (!DesktopCapabilities.supportsPermissionHandler) {
+                if (mounted) setState(() => _cameraGranted = true);
+                return;
+              }
+              try {
+                final status = await Permission.camera.request();
+                if (mounted) setState(() => _cameraGranted = status.isGranted);
+              } catch (_) {
+                if (mounted) setState(() => _cameraGranted = true);
+              }
             },
           ),
           const SizedBox(height: 12),
@@ -953,8 +1020,16 @@ class _FirstTimeTutorialScreenState extends ConsumerState<FirstTimeTutorialScree
             icon: Icons.folder_open_rounded,
             isGranted: _storageGranted,
             onTap: () async {
-              final status = await Permission.storage.request();
-              if (mounted) setState(() => _storageGranted = status.isGranted);
+              if (!DesktopCapabilities.isMobile) {
+                if (mounted) setState(() => _storageGranted = true);
+                return;
+              }
+              try {
+                final status = await Permission.storage.request();
+                if (mounted) setState(() => _storageGranted = status.isGranted);
+              } catch (_) {
+                if (mounted) setState(() => _storageGranted = true);
+              }
             },
           ),
           const SizedBox(height: 12),

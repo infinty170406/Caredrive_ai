@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 import '../../../../core/services/voice_alert.dart';
 import '../../domain/entities/test_entities.dart';
 import '../providers/test_session_provider.dart';
@@ -51,7 +52,9 @@ class _NearVisionTestScreenState extends ConsumerState<NearVisionTestScreen> {
         ),
       ),
       body: SafeArea(
-        child: Column(
+        child: DesktopCenteredContent(
+          maxWidth: 760,
+          child: Column(
           children: [
             Container(
               width: double.infinity,
@@ -157,6 +160,7 @@ class _NearVisionTestScreenState extends ConsumerState<NearVisionTestScreen> {
             ),
             const SizedBox(height: 20),
           ],
+        ),
         ),
       ),
     );

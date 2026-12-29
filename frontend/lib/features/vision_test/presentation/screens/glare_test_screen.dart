@@ -1,6 +1,7 @@
 import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -50,8 +51,8 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
 
   // Timers et exposition
   Timer? _exposureTimer;
-  int _exposureSecondsLeft = 35; // 35s d'exposition par stimulus éblouissant
-  static const int _totalExposureDuration = 35;
+  int _exposureSecondsLeft = 10; // 10s d'exposition par stimulus éblouissant (rapide et confortable)
+  static const int _totalExposureDuration = 10;
   
   // Sécurité : durée max d'exposition à la luminosité max (ms)
   static const int _maxBrightnessDurationMs = 60000; // 60s max sécurité
@@ -261,7 +262,7 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
       _phase = GlarePhase.feedback;
     });
 
-    Future.delayed(const Duration(milliseconds: 1400), () {
+    Future.delayed(const Duration(milliseconds: 700), () {
       if (!mounted) return;
       _trialIndex++;
       if (_trialIndex >= _totalTrials) {
@@ -281,7 +282,7 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
     await _glareEngine.completeTrial();
     debugPrint('Éblouissement compilé: TR Moyen=${compiledResult.meanRecoveryTimeSeconds}s');
 
-    await Future.delayed(const Duration(milliseconds: 1000));
+    await Future.delayed(const Duration(milliseconds: 350));
 
     if (!mounted) return;
     context.go('/resultats');
@@ -301,7 +302,40 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        final key = event.logicalKey;
+
+        if (_phase == GlarePhase.haloExposure &&
+            key == LogicalKeyboardKey.escape) {
+          _interruptTestImmediate();
+          return KeyEventResult.handled;
+        }
+
+        if (_phase == GlarePhase.optotypeDisplay) {
+          if (key == LogicalKeyboardKey.arrowUp) {
+            _submitAnswer(SnellenEOrientation.up);
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.arrowDown) {
+            _submitAnswer(SnellenEOrientation.down);
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.arrowLeft) {
+            _submitAnswer(SnellenEOrientation.left);
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.arrowRight) {
+            _submitAnswer(SnellenEOrientation.right);
+            return KeyEventResult.handled;
+          }
+        }
+
+        return KeyEventResult.ignored;
+      },
+      child: Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
         child: Column(
@@ -436,10 +470,17 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
             ),
 
             // Pavé de réponse D-pad Snellen E
-            if (_phase == GlarePhase.optotypeDisplay) _buildDPadAnswers(),
+            if (_phase == GlarePhase.optotypeDisplay)
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: _buildDPadAnswers(),
+                ),
+              ),
             const SizedBox(height: 20),
           ],
         ),
+      ),
       ),
     );
   }
@@ -453,11 +494,14 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
     const headerTextColor = Colors.white;
     final closeIconColor = Colors.white.withValues(alpha: 0.7);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Column(
-        children: [
-          Row(
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 960),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Column(
+            children: [
+              Row(
             children: [
               IconButton(
                 icon: Icon(Icons.close, color: closeIconColor),
@@ -497,6 +541,8 @@ class _GlareTestScreenState extends ConsumerState<GlareTestScreen>
             ),
           ),
         ],
+      ),
+      ),
       ),
     );
   }

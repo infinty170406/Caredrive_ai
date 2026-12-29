@@ -5,12 +5,13 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/guided_tour_provider.dart';
 import '../../../../core/widgets/ai_companion_card.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../../core/widgets/glass_card.dart';
-import '../../../../core/widgets/modern_bottom_nav.dart';
 import '../../../../core/widgets/interactive_app_tutorial_overlay.dart';
 import '../../../profile/presentation/providers/profile_provider.dart';
 import '../../../vision_test/domain/entities/test_entities.dart';
+import '../../../vision_test/presentation/providers/screening_context_provider.dart';
 import '../../../vision_test/presentation/providers/test_session_provider.dart';
 import '../../../vision_test/presentation/providers/fatigue_provider.dart';
 import '../../../vision_test/presentation/screens/cff_test_screen.dart';
@@ -43,15 +44,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
     return Stack(
       children: [
-        Scaffold(
+        DesktopAdaptiveScaffold(
+          currentIndex: 0,
+          maxContentWidth: 1280,
           backgroundColor: AppColors.background,
           appBar: AppBar(
             backgroundColor: AppColors.surface,
             elevation: 0,
+            automaticallyImplyLeading: false,
             title: Row(
               children: [
-                Image.asset('assets/images/logo.png', height: 32, fit: BoxFit.contain),
-                const SizedBox(width: 10),
+                if (!ResponsiveBreakpoints.isDesktop(context)) ...[
+                  Image.asset('assets/images/logo.png', height: 32, fit: BoxFit.contain),
+                  const SizedBox(width: 10),
+                ],
                 Text(AppLocalizations.of(context)!.caredriveIa1,
                   style: const TextStyle(
                     fontFamily: 'Poppins',
@@ -82,108 +88,168 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ),
             ],
           ),
-          bottomNavigationBar: const ModernBottomNav(currentIndex: 0),
           body: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // 1. AI Companion Card (First Priority Card)
-                  AiCompanionCard(
-                    userName: profile?.name ?? AppLocalizations.of(context)!.conducteur,
-                    message: AppLocalizations.of(context)!.aiCompanionMessage,
-                    actionText: hasFinishedTest
-                        ? AppLocalizations.of(context)!.repasserLExamen
-                        : AppLocalizations.of(context)!.commencerUnExamenVisuel,
-                    onStartAction: () {
-                      TestSelectionDialog.show(
-                        context,
-                        onSelectNormalTest: () {
-                          ref.read(testSessionProvider.notifier).resetSession();
-                          context.push('/consentement');
-                        },
-                        onSelectFatigueTest: () {
-                          context.push('/test-fatigue');
-                        },
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 24),
-
-                  // 2. Current Status Card
-                  GlassCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                AppLocalizations.of(context)!.statutDAptitudeActuel,
-                                style: const TextStyle(
-                                  fontFamily: 'Poppins',
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.textMain,
-                                ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isWide = constraints.maxWidth >= 760;
+                final statusCard = GlassCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              AppLocalizations.of(context)!.statutDAptitudeActuel,
+                              style: const TextStyle(
+                                fontFamily: 'Poppins',
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.textMain,
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            StatusBadge(status: drivingStatus, isCompact: true),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          hasFinishedTest
-                              ? AppLocalizations.of(context)!.dernierExamenValide(
-                                  '${DateTime.now().day}/${DateTime.now().month}/${DateTime.now().year}')
-                              : AppLocalizations.of(context)!.aucunExamenCompletRecemment,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: AppColors.textSecondary,
-                            height: 1.4,
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // 2.5 Visual Fatigue Test Banner (5H Post-Test Trigger)
-                  _buildFatigueCard(context),
-                  const SizedBox(height: 24),
-
-                  // 3. Quick Actions Cards (History & Certificate)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildActionCard(
-                          context,
-                          icon: Icons.history_rounded,
-                          title: AppLocalizations.of(context)!.monHistorique,
-                          subtitle: AppLocalizations.of(context)!.monHistoriqueSubtitle,
-                          color: AppColors.mainBlue,
-                          onTap: () => context.push('/historique-conducteurs'),
-                        ),
+                          const SizedBox(width: 8),
+                          StatusBadge(status: drivingStatus, isCompact: true),
+                        ],
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: _buildActionCard(
-                          context,
-                          icon: Icons.workspace_premium_rounded,
-                          title: AppLocalizations.of(context)!.certificatIa,
-                          subtitle: AppLocalizations.of(context)!.attestationQrCodeSubtitle,
-                          color: AppColors.mainGreen,
-                          onTap: () => context.push('/certificat-medical'),
+                      const SizedBox(height: 12),
+                      Text(
+                        hasFinishedTest
+                            ? AppLocalizations.of(context)!.dernierExamenValide(
+                                '${DateTime.now().day}/${DateTime.now().month}/${DateTime.now().year}')
+                            : AppLocalizations.of(context)!.aucunExamenCompletRecemment,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textSecondary,
+                          height: 1.4,
                         ),
                       ),
                     ],
                   ),
+                );
+
+                return SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isWide ? 28 : 20,
+                    vertical: 20,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 1. AI Companion Card (First Priority Card)
+                      AiCompanionCard(
+                        userName: profile?.name ?? AppLocalizations.of(context)!.conducteur,
+                        message: AppLocalizations.of(context)!.aiCompanionMessage,
+                        actionText: hasFinishedTest
+                            ? AppLocalizations.of(context)!.repasserLExamen
+                            : AppLocalizations.of(context)!.commencerUnExamenVisuel,
+                        onStartAction: () {
+                          TestSelectionDialog.show(
+                            context,
+                            onSelectNormalTest: () {
+                              ref.read(testSessionProvider.notifier).resetSession();
+                              context.push('/consentement');
+                            },
+                            onSelectFatigueTest: () {
+                              context.push('/test-fatigue');
+                            },
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 24),
+
+                      // 2. Current Status & Fatigue / Calibration Cards (2 balanced columns on Desktop)
+                      if (isWide)
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: statusCard),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: _buildSecondaryDesktopCard(context),
+                              ),
+                            ],
+                          ),
+                        )
+                      else ...[
+                        statusCard,
+                        const SizedBox(height: 16),
+                        _buildFatigueCard(context),
+                      ],
+                      const SizedBox(height: 24),
+
+                      // 3. Quick Actions Cards (History, Certificate, Calibration on Desktop)
+                      if (isWide)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildActionCard(
+                                context,
+                                icon: Icons.history_rounded,
+                                title: AppLocalizations.of(context)!.monHistorique,
+                                subtitle: AppLocalizations.of(context)!.monHistoriqueSubtitle,
+                                color: AppColors.mainBlue,
+                                onTap: () => context.push('/historique-conducteurs'),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: _buildActionCard(
+                                context,
+                                icon: Icons.workspace_premium_rounded,
+                                title: AppLocalizations.of(context)!.certificatIa,
+                                subtitle: AppLocalizations.of(context)!.attestationQrCodeSubtitle,
+                                color: AppColors.mainGreen,
+                                onTap: () => context.push('/certificat-medical'),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: _buildActionCard(
+                                context,
+                                icon: Icons.straighten_rounded,
+                                title: AppLocalizations.of(context)!.etalonnageResolutionEcranPpi,
+                                subtitle: 'Règle 5 cm & distance œil–écran',
+                                color: AppColors.primaryNavy,
+                                onTap: () => context.push('/calibration-ecran'),
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildActionCard(
+                                context,
+                                icon: Icons.history_rounded,
+                                title: AppLocalizations.of(context)!.monHistorique,
+                                subtitle: AppLocalizations.of(context)!.monHistoriqueSubtitle,
+                                color: AppColors.mainBlue,
+                                onTap: () => context.push('/historique-conducteurs'),
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: _buildActionCard(
+                                context,
+                                icon: Icons.workspace_premium_rounded,
+                                title: AppLocalizations.of(context)!.certificatIa,
+                                subtitle: AppLocalizations.of(context)!.attestationQrCodeSubtitle,
+                                color: AppColors.mainGreen,
+                                onTap: () => context.push('/certificat-medical'),
+                              ),
+                            ),
+                          ],
+                        ),
                   const SizedBox(height: 20),
                 ],
               ),
+            );
+              },
             ),
           ),
         ),
@@ -244,6 +310,66 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             style: const TextStyle(
               fontSize: 11,
               color: AppColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSecondaryDesktopCard(BuildContext context) {
+    final fatigueState = ref.watch(fatigueProvider);
+    if (fatigueState.isFatigueTestDue ||
+        fatigueState.lastTestCompletedAt != null) {
+      return _buildFatigueCard(context);
+    }
+
+    final screeningCtx = ref.watch(screeningContextProvider);
+    return GlassCard(
+      onTap: () => context.push('/calibration-ecran'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Expanded(
+                child: Text(
+                  'Station de Dépistage Desktop',
+                  style: TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textMain,
+                  ),
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryFixed,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '${screeningCtx.ppi.toStringAsFixed(0)} PPI • ${screeningCtx.distanceCm.toStringAsFixed(0)} cm',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primaryNavy,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Navigation clavier active (flèches ↑↓←→, Espace, Entrée). Cliquez ici pour ajuster la règle 5 cm et votre distance œil–écran.',
+            style: TextStyle(
+              fontSize: 13,
+              color: AppColors.textSecondary,
+              height: 1.4,
             ),
           ),
         ],

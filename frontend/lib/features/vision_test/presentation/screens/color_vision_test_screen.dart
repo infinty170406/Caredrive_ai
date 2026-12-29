@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 import '../../../../core/services/voice_alert.dart';
 import '../../domain/entities/test_entities.dart';
 import '../providers/test_session_provider.dart';
@@ -58,7 +59,7 @@ class _ColorVisionTestScreenState extends ConsumerState<ColorVisionTestScreen> {
           correct: perceived == target,
         );
 
-    Future.delayed(const Duration(milliseconds: 800), () {
+    Future.delayed(const Duration(milliseconds: 350), () {
       if (!mounted) return;
       if (_index < _order.length - 1) {
         setState(() {
@@ -89,7 +90,9 @@ class _ColorVisionTestScreenState extends ConsumerState<ColorVisionTestScreen> {
         ),
       ),
       body: SafeArea(
-        child: Column(
+        child: DesktopCenteredContent(
+          maxWidth: 760,
+          child: Column(
           children: [
             Padding(
               padding: const EdgeInsets.all(20),
@@ -164,6 +167,7 @@ class _ColorVisionTestScreenState extends ConsumerState<ColorVisionTestScreen> {
             ),
             const SizedBox(height: 16),
           ],
+        ),
         ),
       ),
     );

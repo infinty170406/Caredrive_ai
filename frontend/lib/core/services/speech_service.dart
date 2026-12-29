@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:speech_to_text/speech_recognition_error.dart' as stterr;
 import 'package:speech_to_text/speech_to_text.dart' as stt;
+import '../platform/desktop_capabilities.dart';
 
 /// Status d'état du service de reconnaissance vocale.
 enum SpeechStatus {
@@ -55,6 +56,9 @@ class SpeechService {
 
   /// Ouvre les paramètres système de l'application pour réactiver la permission micro.
   Future<bool> openSettings() async {
+    if (!DesktopCapabilities.supportsPermissionHandler) {
+      return false;
+    }
     try {
       return await openAppSettings();
     } catch (e) {
@@ -76,6 +80,9 @@ class SpeechService {
 
   /// Vérifie et demande la permission du microphone avec détection granulaire de permanentlyDenied.
   Future<PermissionStatus> requestMicrophonePermissionStatus() async {
+    if (!DesktopCapabilities.supportsPermissionHandler) {
+      return PermissionStatus.granted;
+    }
     try {
       var status = await Permission.microphone.status;
       if (status.isGranted) {
@@ -116,6 +123,15 @@ class SpeechService {
 
     if (_initialized) {
       return _isAvailable;
+    }
+
+    if (!DesktopCapabilities.supportsNativeSpeechToText) {
+      _status = SpeechStatus.engineUnavailable;
+      _isAvailable = false;
+      _lastErrorMsg =
+          'Reconnaissance vocale native non disponible sur cette plateforme Desktop.';
+      _onStatusChangedCallback?.call(_status);
+      return false;
     }
 
     _updateStatus(SpeechStatus.initializing);

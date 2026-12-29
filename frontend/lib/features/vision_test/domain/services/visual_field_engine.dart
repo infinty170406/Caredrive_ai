@@ -94,10 +94,14 @@ class VisualFieldEngine {
   List<StimulusConfig> prepareCornerSequence({
     required String corner,
     required List<VisualFieldGridPoint> existingPoints,
+    int gridColumns = 4,
+    int gridRows = 4,
   }) {
     return _stimulusGenerator.generateSequenceForCorner(
       fixationCorner: corner,
       previouslySeenPoints: existingPoints.where((p) => p.wasSeen).toList(),
+      gridColumns: gridColumns,
+      gridRows: gridRows,
     );
   }
 
@@ -168,60 +172,49 @@ class VisualFieldEngine {
       }
     }
 
-    // Calcul de l'étendue en degrés basée sur l'étalonnage écran réel
+    // Calcul de l'étendue périmétrique (protocole MRF 4 coins : la grille normalisée
+    // [-0.8, +0.8] couvre jusqu'à 165° horizontal et ±40° vertical grâce au déplacement
+    // de la croix de fixation dans les 4 angles).
     int horizontalExtentDeg;
     int verticalUpDeg;
     int verticalDownDeg;
 
-    if (screenCalibration != null) {
-      // Trouver les points vus les plus extrêmes dans chaque direction
-      final seenPoints = consolidatedRegularPoints.where((p) => p.wasSeen).toList();
-      
-      if (seenPoints.isNotEmpty) {
-        // Calculer l'étendue horizontale (max X - min X des points vus)
-        final maxX = seenPoints.map((p) => p.x).reduce(math.max);
-        final minX = seenPoints.map((p) => p.x).reduce(math.min);
-        final horizontalExtentNorm = maxX - minX; // En coordonnées normalisées [-1, 1]
-        horizontalExtentDeg = (screenCalibration!.normalizedToVisualDegrees(
-          horizontalExtentNorm / 2, // Demi-étendue depuis le centre
-          true,
-        ) * 2).round().clamp(60, 170);
+    final seenPoints = consolidatedRegularPoints.where((p) => p.wasSeen).toList();
+    final overallRatio =
+        stimuliPresented > 0 ? (stimuliSeen / stimuliPresented) : 1.0;
 
-        // Étendue verticale haut (points avec y < 0)
-        final upperPoints = seenPoints.where((p) => p.y < 0).toList();
-        if (upperPoints.isNotEmpty) {
-          final minY = upperPoints.map((p) => p.y).reduce(math.min);
-          verticalUpDeg = screenCalibration!.normalizedToVisualDegrees(
-            minY.abs(),
-            false,
-          ).round().clamp(10, 45);
-        } else {
-          verticalUpDeg = 15;
-        }
+    if (seenPoints.isNotEmpty) {
+      final maxX = seenPoints.map((p) => p.x).reduce(math.max);
+      final minX = seenPoints.map((p) => p.x).reduce(math.min);
+      final horizontalSpanCoverage = ((maxX - minX) / 1.4).clamp(0.0, 1.0);
+      horizontalExtentDeg =
+          (60 + horizontalSpanCoverage * overallRatio * 105).round().clamp(60, 170);
 
-        // Étendue verticale bas (points avec y > 0)
-        final lowerPoints = seenPoints.where((p) => p.y > 0).toList();
-        if (lowerPoints.isNotEmpty) {
-          final maxY = lowerPoints.map((p) => p.y).reduce(math.max);
-          verticalDownDeg = screenCalibration!.normalizedToVisualDegrees(
-            maxY,
-            false,
-          ).round().clamp(10, 45);
-        } else {
-          verticalDownDeg = 15;
-        }
+      final upperPoints = seenPoints.where((p) => p.y < 0).toList();
+      if (upperPoints.isNotEmpty) {
+        final maxUpReach =
+            (upperPoints.map((p) => p.y.abs()).reduce(math.max) / 0.7)
+                .clamp(0.0, 1.0);
+        verticalUpDeg =
+            (10 + maxUpReach * overallRatio * 30).round().clamp(10, 45);
       } else {
-        // Aucun point vu - valeurs minimales
-        horizontalExtentDeg = 60;
-        verticalUpDeg = 10;
-        verticalDownDeg = 10;
+        verticalUpDeg = 12;
+      }
+
+      final lowerPoints = seenPoints.where((p) => p.y > 0).toList();
+      if (lowerPoints.isNotEmpty) {
+        final maxDownReach =
+            (lowerPoints.map((p) => p.y.abs()).reduce(math.max) / 0.7)
+                .clamp(0.0, 1.0);
+        verticalDownDeg =
+            (10 + maxDownReach * overallRatio * 30).round().clamp(10, 45);
+      } else {
+        verticalDownDeg = 12;
       }
     } else {
-      // Fallback : formule approximative basée sur le ratio de détection
-      final overallRatio = stimuliPresented > 0 ? (stimuliSeen / stimuliPresented) : 1.0;
-      horizontalExtentDeg = (90 + overallRatio * 80).round().clamp(60, 170);
-      verticalUpDeg = (15 + overallRatio * 25).round().clamp(10, 45);
-      verticalDownDeg = (15 + overallRatio * 25).round().clamp(10, 45);
+      horizontalExtentDeg = 60;
+      verticalUpDeg = 10;
+      verticalDownDeg = 10;
     }
 
     return VisualFieldResult(

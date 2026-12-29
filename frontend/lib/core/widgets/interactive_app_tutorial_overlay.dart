@@ -110,20 +110,26 @@ class _GuidedTourOverlayState extends State<GuidedTourOverlay>
           left: 16,
           right: 16,
           top: targetTop,
-          child: ScaleTransition(
-            scale: _pulseAnimation,
-            child: Container(
-              height: media.height * step.targetHeightRatio,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.mainGreen, width: 3.0),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.mainGreen.withValues(alpha: 0.6),
-                    blurRadius: 22,
-                    spreadRadius: 4,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 960),
+              child: ScaleTransition(
+                scale: _pulseAnimation,
+                child: Container(
+                  width: double.infinity,
+                  height: media.height * step.targetHeightRatio,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.mainGreen, width: 3.0),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.mainGreen.withValues(alpha: 0.6),
+                        blurRadius: 22,
+                        spreadRadius: 4,
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -137,9 +143,12 @@ class _GuidedTourOverlayState extends State<GuidedTourOverlay>
           right: 16,
           top: placeCardAtTop ? mediaPadding.top + 16 : null,
           bottom: placeCardAtTop ? null : 24,
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
               padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
                 color: Colors.white,
@@ -266,6 +275,8 @@ class _GuidedTourOverlayState extends State<GuidedTourOverlay>
                 ],
               ),
             ),
+          ),
+          ),
           ),
         ),
       ],

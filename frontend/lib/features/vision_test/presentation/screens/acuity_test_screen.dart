@@ -9,6 +9,7 @@ import '../../../../core/ai/optotype_calculator.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/voice_alert.dart';
 import '../../../../core/widgets/ai_hud_header.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../domain/entities/clinical_test_models.dart';
 import '../../domain/entities/test_entities.dart';
@@ -262,12 +263,58 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
         session.letterTestsOD.isNotEmpty &&
         !_ogTransitionConfirmed;
 
-    return Stack(
+    final isTumblingE = ['↑', '↓', '←', '→'].contains(letter);
+
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        final key = event.logicalKey;
+
+        if (showEyeTransition) {
+          if (key == LogicalKeyboardKey.enter ||
+              key == LogicalKeyboardKey.space) {
+            setState(() => _ogTransitionConfirmed = true);
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        }
+
+        if (isTumblingE) {
+          if (key == LogicalKeyboardKey.arrowUp) {
+            _answer('↑');
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.arrowDown) {
+            _answer('↓');
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.arrowLeft) {
+            _answer('←');
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.arrowRight) {
+            _answer('→');
+            return KeyEventResult.handled;
+          }
+        } else {
+          final char = event.character?.toUpperCase();
+          if (char != null && _etdrsLetters.contains(char)) {
+            _answer(char);
+            return KeyEventResult.handled;
+          }
+        }
+
+        return KeyEventResult.ignored;
+      },
+      child: Stack(
       children: [
         Scaffold(
           backgroundColor: AppColors.surfaceContainerLowest,
           body: SafeArea(
-            child: LayoutBuilder(
+            child: DesktopCenteredContent(
+              maxWidth: 900,
+              child: LayoutBuilder(
               builder: (context, constraints) {
                 if (constraints.maxHeight < 680) {
                   return SingleChildScrollView(
@@ -335,11 +382,13 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
                 );
               },
             ),
+            ),
           ),
         ),
         if (showEyeTransition)
           _buildEyeTransitionOverlay(context, session),
       ],
+      ),
     );
   }
 
@@ -351,10 +400,12 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
       color: Colors.black.withValues(alpha: 0.82),
       alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      child: Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        elevation: 8,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          elevation: 8,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
           child: Column(
@@ -472,6 +523,7 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -629,91 +681,114 @@ class _AcuityTestScreenState extends ConsumerState<AcuityTestScreen>
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final guardReserve = showDistanceGuard ? 44.0 : 0.0;
-        final availableH = math.max(0.0, constraints.maxHeight - guardReserve - 16);
-        final cardSize = math.min(
-          220.0,
+        final guardReserve = showDistanceGuard ? 56.0 : 0.0;
+        final availableH = math.max(60.0, constraints.maxHeight - guardReserve - 16);
+        final cardSize = math.max(
+          60.0,
           math.min(
-            constraints.maxWidth - 16,
-            availableH,
+            220.0,
+            math.min(
+              constraints.maxWidth - 16,
+              availableH,
+            ),
           ),
         );
         return Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 250),
-                switchInCurve: Curves.easeOut,
-                switchOutCurve: Curves.easeIn,
-                child: Container(
-                  key: ValueKey('$letter-${session.currentEye.name}-${session.currentLetterIndex}'),
-                  width: cardSize,
-                  height: cardSize,
-                  margin: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: AppColors.outlineVariant.withValues(alpha: 0.3),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.06),
-                        blurRadius: 16,
-                        offset: const Offset(0, 4),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 250),
+                  switchInCurve: Curves.easeOut,
+                  switchOutCurve: Curves.easeIn,
+                  child: Container(
+                    key: ValueKey('$letter-${session.currentEye.name}-${session.currentLetterIndex}'),
+                    width: cardSize,
+                    height: cardSize,
+                    margin: const EdgeInsets.all(8),
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: AppColors.outlineVariant.withValues(alpha: 0.3),
                       ),
-                    ],
-                  ),
-                  child: Center(
-                    child: ['↑', '↓', '←', '→'].contains(letter)
-                        ? SnellenEWidget(
-                            size: fontSize,
-                            orientation: SnellenEOrientation.fromDirection(letter),
-                            color: AppColors.onSurface,
-                          )
-                        : Text(
-                            letter,
-                            style: TextStyle(
-                              fontSize: fontSize,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.onSurface,
-                              fontFamily: 'Courier Prime',
-                              letterSpacing: 0,
-                              height: 1.0,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                  ),
-                ),
-              ),
-              if (showDistanceGuard)
-                Container(
-                  margin: const EdgeInsets.only(top: 8),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: AppColors.tertiaryContainer,
-                    borderRadius: BorderRadius.circular(9999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.arrow_back, size: 16, color: AppColors.onTertiaryContainer),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          AppLocalizations.of(context)!.reculezJusquaCm(renderCheck.minimumDistanceCm.toStringAsFixed(0)),
-                          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                color: AppColors.onTertiaryContainer,
-                                fontWeight: FontWeight.w600,
-                              ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.06),
+                          blurRadius: 16,
+                          offset: const Offset(0, 4),
                         ),
+                      ],
+                    ),
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: ['↑', '↓', '←', '→'].contains(letter)
+                            ? SnellenEWidget(
+                                size: fontSize,
+                                orientation: SnellenEOrientation.fromDirection(letter),
+                                color: AppColors.onSurface,
+                              )
+                            : Text(
+                                letter,
+                                style: TextStyle(
+                                  fontSize: fontSize,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.onSurface,
+                                  fontFamily: 'Courier Prime',
+                                  letterSpacing: 0,
+                                  height: 1.0,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
-            ],
+                if (showDistanceGuard)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: math.max(200.0, constraints.maxWidth - 32),
+                    ),
+                    child: Container(
+                      margin: const EdgeInsets.only(top: 4),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.tertiaryContainer,
+                        borderRadius: BorderRadius.circular(9999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.arrow_back,
+                              size: 16, color: AppColors.onTertiaryContainer),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              AppLocalizations.of(context)!.reculezJusquaCm(
+                                renderCheck.minimumDistanceCm.toStringAsFixed(0),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelMedium
+                                  ?.copyWith(
+                                    color: AppColors.onTertiaryContainer,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         );
       },

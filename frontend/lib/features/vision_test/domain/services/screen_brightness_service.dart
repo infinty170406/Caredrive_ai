@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:screen_brightness/screen_brightness.dart';
+import '../../../../core/platform/desktop_capabilities.dart';
 
 /// Service d'architecture pour la gestion et le contrôle de la luminosité écran
 /// pendant les épreuves cliniques d'éblouissement.
@@ -37,6 +38,11 @@ class DefaultScreenBrightnessService implements ScreenBrightnessService {
   @override
   Future<void> initialize() async {
     if (_initialized && !_isModified) return;
+    if (!DesktopCapabilities.supportsHardwareBrightness) {
+      _savedBrightness = 0.8;
+      _initialized = true;
+      return;
+    }
     try {
       final current = await ScreenBrightness().current;
       _savedBrightness = current.clamp(0.1, 1.0);
@@ -49,6 +55,7 @@ class DefaultScreenBrightnessService implements ScreenBrightnessService {
 
   @override
   Future<void> setBrightness(double level) async {
+    if (!DesktopCapabilities.supportsHardwareBrightness) return;
     try {
       if (!_initialized) await initialize();
       final clamped = level.clamp(0.0, 1.0);
@@ -61,6 +68,7 @@ class DefaultScreenBrightnessService implements ScreenBrightnessService {
 
   @override
   Future<void> setMaxBrightness() async {
+    if (!DesktopCapabilities.supportsHardwareBrightness) return;
     try {
       await initialize();
       await ScreenBrightness().setScreenBrightness(1.0);
@@ -72,6 +80,7 @@ class DefaultScreenBrightnessService implements ScreenBrightnessService {
 
   @override
   Future<void> setReasonableBrightness() async {
+    if (!DesktopCapabilities.supportsHardwareBrightness) return;
     try {
       await initialize();
       await ScreenBrightness().setScreenBrightness(reasonableBrightnessLevel);
@@ -83,6 +92,7 @@ class DefaultScreenBrightnessService implements ScreenBrightnessService {
 
   @override
   Future<void> resetBrightness() async {
+    if (!DesktopCapabilities.supportsHardwareBrightness) return;
     if (!_isModified && !_initialized) return;
     try {
       // Pour éviter que la luminosité ne chute trop bas (écran noir ou illisible),

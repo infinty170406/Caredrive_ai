@@ -34,8 +34,8 @@ void main() {
           );
         }
 
-        // 2. Vérifier que chaque orientation est représentée au moins 7 fois par séquence de 30
-        // (équitablement réparti : 30/4 ≈ 7-8 par orientation)
+        // 2. Vérifier que chaque orientation est équilibrée (floor(N/4) minimum)
+        final minPerOrientation = sequenceLength ~/ 4;
         final seqCounts = <String, int>{'↑': 0, '↓': 0, '←': 0, '→': 0};
         for (final sym in seq) {
           counts[sym] = (counts[sym] ?? 0) + 1;
@@ -44,7 +44,7 @@ void main() {
 
         for (final dir in ['↑', '↓', '←', '→']) {
           expect(
-            seqCounts[dir]! >= 6,
+            seqCounts[dir]! >= minPerOrientation,
             isTrue,
             reason: 'L\'orientation $dir n\'apparaît que ${seqCounts[dir]} fois dans la séquence : ${seq.join(" ")}',
           );

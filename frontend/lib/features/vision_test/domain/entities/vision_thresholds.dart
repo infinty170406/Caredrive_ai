@@ -73,12 +73,16 @@ const List<double> kEtdrsAcuityProgression = [
 /// Nombre de niveaux d'acuité dans la progression ETDRS.
 const int kEtdrsAcuityLevels = 10;
 
-/// Nombre d'essais par niveau d'acuité (par défaut 3 pour équilibrer durée/précision).
-/// En clinique ETDRS standard : 5 lettres par ligne.
-const int kTrialsPerAcuityLevel = 3;
+/// Nombre d'essais par niveau d'acuité (1 essai par niveau = 10 optotypes/œil,
+/// soit 20 optotypes au total pour un dépistage rapide et fluide).
+const int kTrialsPerAcuityLevel = 1;
 
 /// Nombre total d'optotypes par œil = niveaux × essais/niveau.
 const int kTotalOptotypesPerEye = kEtdrsAcuityLevels * kTrialsPerAcuityLevel;
+
+/// Plage logMAR maximale de référence conservée pour le calcul décimal ETDRS
+/// indépendamment du nombre d'essais par niveau.
+const double kEtdrsMaxLogMarRange = 0.60;
 
 /// Résultat d'un niveau d'acuité testé (plusieurs essais).
 class AcuityLevelResult {
@@ -161,7 +165,7 @@ double measuredAcuityETDRS(List<AcuityLevelResult> levelResults) {
   // logMAR = -log10(acuité_décimale)
   // Acuité 1.0 = logMAR 0.0, Acuité 0.1 = logMAR 1.0
   // 10 niveaux × 3 essais = 30 lettres max → 0.6 logMAR range
-  final maxLogMar = kEtdrsAcuityProgression.length * kTrialsPerAcuityLevel * 0.02;
+  const maxLogMar = kEtdrsMaxLogMarRange;
   final logMar = maxLogMar * (1.0 - rawScore);
   
   // Conversion logMAR → acuité décimale
@@ -184,20 +188,12 @@ double measuredAcuityETDRSFromLetterTests(List<LetterTest> tests) {
   int totalCorrect = tests.where((t) => t.isCorrect).length;
   int totalTrials = tests.length;
   
-  if (totalTrials == 0) return 0.0;
+  if (totalTrials == 0 || totalCorrect == 0) return 0.0;
   
-  // Score brut : proportion de lettres correctes
+  // Acuité décimale proportionnelle alignée sur les 10 paliers (0.10 à 1.00)
+  // garantissant la cohérence exacte entre le score affiché (/10) et le verdict réglementaire.
   final rawScore = totalCorrect / totalTrials;
-  
-  // Conversion en logMAR : chaque lettre = 0.02 logMAR
-  const maxLogMar = kEtdrsAcuityLevels * kTrialsPerAcuityLevel * 0.02;
-  final logMar = maxLogMar * (1.0 - rawScore);
-  
-  // Conversion logMAR → acuité décimale
-  final acuity = math.pow(10, -logMar).toDouble();
-  
-  // Borner aux valeurs du tableau ETDRS
-  return acuity.clamp(kEtdrsAcuityProgression.first, kEtdrsAcuityProgression.last);
+  return rawScore.clamp(kEtdrsAcuityProgression.first, kEtdrsAcuityProgression.last);
 }
 
 /// Ancienne méthode conservatrice (gardée pour compatibilité/régression).

@@ -2,6 +2,7 @@ import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -48,7 +49,7 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
   final List<VisualFieldGridPoint> _recordedPoints = [];
   int _fixationLosses = 0; // Maintenant mutable, incrémenté via eye tracker
   int _repeatCountThisCorner = 0;
-  static const int maxRepeatsPerCorner = 3;
+  static const int maxRepeatsPerCorner = 1;
 
   Timer? _stimulusTimer;
   Timer? _interStimulusTimer;
@@ -120,6 +121,8 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
     _currentSequence = _engine!.prepareCornerSequence(
       corner: corner,
       existingPoints: _recordedPoints,
+      gridColumns: 2,
+      gridRows: 2,
     );
     _stimulusIndex = 0;
 
@@ -298,8 +301,9 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
     final session = ref.watch(testSessionProvider);
     final screeningContext = ref.watch(screeningContextProvider);
     
-    // Initialiser le moteur avec l'étalonnage écran si disponible
+    // Initialiser le moteur avec le profil rapide et l'étalonnage écran si disponible
     _engine ??= VisualFieldEngine(
+      settings: VisualFieldStimulusSettings.fastScreening,
       screenCalibration: (screeningContext.hasPpi && screeningContext.hasDistanceEstimate)
           ? ScreenCalibrationData(
               ppi: screeningContext.ppi,
@@ -309,105 +313,146 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
           : null,
     );
 
-    return Scaffold(
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        if (_phase == VisualFieldPhase.testing &&
+            (event.logicalKey == LogicalKeyboardKey.space ||
+                event.logicalKey == LogicalKeyboardKey.enter)) {
+          _onUserSawStimulus();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
-        child: Stack(
-          children: [
-            // 1. Zone d'épreuve active (fixation + stimuli + bouton JE VOIS)
-            if (_phase == VisualFieldPhase.testing) _buildTestingArea(),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960, maxHeight: 760),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final stageSize = Size(
+                  constraints.maxWidth,
+                  constraints.maxHeight,
+                );
+                return Stack(
+                  children: [
+                    // 1. Zone d'épreuve active (fixation + stimuli + bouton JE VOIS)
+                    if (_phase == VisualFieldPhase.testing)
+                      _buildTestingArea(stageSize),
 
-            // 2. Écran de transition ou sélection de l'œil
-            if (_phase == VisualFieldPhase.eyeSelection) _buildEyeSelectionScreen(),
+                    // 2. Écran de transition ou sélection de l'œil
+                    if (_phase == VisualFieldPhase.eyeSelection)
+                      _buildEyeSelectionScreen(),
 
-            // 3. Instruction du coin de fixation
-            if (_phase == VisualFieldPhase.cornerInstruction) _buildCornerInstructionScreen(),
+                    // 3. Instruction du coin de fixation
+                    if (_phase == VisualFieldPhase.cornerInstruction)
+                      _buildCornerInstructionScreen(),
 
-            // 4. Calculs en cours ("Le test est en cours...")
-            if (_phase == VisualFieldPhase.calculating) _buildCalculatingScreen(),
+                    // 4. Calculs en cours ("Le test est en cours...")
+                    if (_phase == VisualFieldPhase.calculating)
+                      _buildCalculatingScreen(),
 
-            // 5. Barre d'en-tête et progression
-            if (_phase == VisualFieldPhase.testing) _buildTopHeader(session),
-          ],
+                    // 5. Barre d'en-tête et progression
+                    if (_phase == VisualFieldPhase.testing)
+                      _buildTopHeader(session),
+                  ],
+                );
+              },
+            ),
+          ),
         ),
+      ),
       ),
     );
   }
 
-  Widget _buildTestingArea() {
+  Widget _buildTestingArea(Size stageSize) {
     final corner = _corners[_cornerIndex];
 
-    return Stack(
-      children: [
-        // Croix de fixation rouge fixée dans le coin
-        Positioned(
-          left: _cornerLeft(corner, context),
-          top: _cornerTop(corner, context),
-          child: Container(
-            padding: const EdgeInsets.all(8),
-            child: const Icon(
-              Icons.add,
-              color: Colors.red,
-              size: 32,
-            ),
-          ),
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.black,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.12),
+          width: 1,
         ),
-
-        // Stimulus blanc bref apparaissant sur la grille
-        if (_stimulusVisible && _activeStimulus != null)
+      ),
+      child: Stack(
+        children: [
+          // Croix de fixation rouge fixée dans le coin
           Positioned(
-            left: _mapXToPx(_activeStimulus!.x, context),
-            top: _mapYToPx(_activeStimulus!.y, context),
+            left: _cornerLeft(corner, stageSize),
+            top: _cornerTop(corner, stageSize),
             child: Container(
-              width: _activeStimulus!.sizePx,
-              height: _activeStimulus!.sizePx,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.white.withValues(alpha: _activeStimulus!.intensity),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.white.withValues(alpha: 0.8),
-                    blurRadius: 10,
-                  ),
-                ],
+              padding: const EdgeInsets.all(8),
+              child: const Icon(
+                Icons.add,
+                color: Colors.red,
+                size: 32,
               ),
             ),
           ),
 
-        // Bouton fixe "JE VOIS"
-        Positioned(
-          left: 24,
-          right: 24,
-          bottom: 24,
-          child: Center(
-            child: SizedBox(
-              width: math.min(MediaQuery.of(context).size.width - 48, 280),
-              height: 64,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.secondary,
-                  foregroundColor: Colors.black,
-                  elevation: 8,
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(32),
-                  ),
+          // Stimulus blanc bref apparaissant sur la grille
+          if (_stimulusVisible && _activeStimulus != null)
+            Positioned(
+              left: _mapXToPx(_activeStimulus!.x, stageSize),
+              top: _mapYToPx(_activeStimulus!.y, stageSize),
+              child: Container(
+                width: _activeStimulus!.sizePx,
+                height: _activeStimulus!.sizePx,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: _activeStimulus!.intensity),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.white.withValues(alpha: 0.8),
+                      blurRadius: 10,
+                    ),
+                  ],
                 ),
-                onPressed: _onUserSawStimulus,
-                icon: const Icon(Icons.visibility_rounded, size: 28),
-                label: Text(
-                  AppLocalizations.of(context)!.jeVois,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.2,
+              ),
+            ),
+
+          // Bouton fixe "JE VOIS"
+          Positioned(
+            left: 24,
+            right: 24,
+            bottom: 24,
+            child: Center(
+              child: SizedBox(
+                width: math.min(stageSize.width - 48, 280),
+                height: 64,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.secondary,
+                    foregroundColor: Colors.black,
+                    elevation: 8,
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(32),
+                    ),
+                  ),
+                  onPressed: _onUserSawStimulus,
+                  icon: const Icon(Icons.visibility_rounded, size: 28),
+                  label: Text(
+                    AppLocalizations.of(context)!.jeVois,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.2,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -466,50 +511,53 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
     final coverEye = _currentEye == EyeSide.od ? l10n.oeilGaucheLabel.toLowerCase() : l10n.oeilDroitLabel.toLowerCase();
 
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              _currentEye == EyeSide.od ? Icons.visibility : Icons.visibility_outlined,
-              size: 64,
-              color: AppColors.secondary,
-            ),
-            const SizedBox(height: 20),
-            Text(
-              '${l10n.preparationLabel} : $eyeLabel',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                _currentEye == EyeSide.od ? Icons.visibility : Icons.visibility_outlined,
+                size: 64,
+                color: AppColors.secondary,
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.cachezOeil(coverEye),
-              style: const TextStyle(
-                color: AppColors.outlineVariant,
-                fontSize: 16,
+              const SizedBox(height: 20),
+              Text(
+                '${l10n.preparationLabel} : $eyeLabel',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-            ),
-            const SizedBox(height: 32),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.secondary,
-                foregroundColor: Colors.black,
-                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              const SizedBox(height: 8),
+              Text(
+                l10n.cachezOeil(coverEye),
+                style: const TextStyle(
+                  color: AppColors.outlineVariant,
+                  fontSize: 16,
+                ),
               ),
-              onPressed: () {
-                _startCornerTest(_corners[_cornerIndex]);
-              },
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: Text(AppLocalizations.of(context)!.pretDemarrerLaSequence,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              const SizedBox(height: 32),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.secondary,
+                  foregroundColor: Colors.black,
+                  padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: () {
+                  _startCornerTest(_corners[_cornerIndex]);
+                },
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: Text(AppLocalizations.of(context)!.pretDemarrerLaSequence,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -519,35 +567,38 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
     final corner = _corners[_cornerIndex];
 
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.center_focus_strong_rounded, size: 56, color: Colors.red),
-            const SizedBox(height: 16),
-            Text(
-              '${AppLocalizations.of(context)!.positionDeFixation} : ${_cornerLabel(corner, AppLocalizations.of(context)!)}',
-              style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              AppLocalizations.of(context)!.fixezLaCroixRougeCoinEcran,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.outlineVariant, fontSize: 14),
-            ),
-            const SizedBox(height: 28),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.secondary,
-                foregroundColor: Colors.black,
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.center_focus_strong_rounded, size: 56, color: Colors.red),
+              const SizedBox(height: 16),
+              Text(
+                '${AppLocalizations.of(context)!.positionDeFixation} : ${_cornerLabel(corner, AppLocalizations.of(context)!)}',
+                style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
               ),
-              onPressed: () => _startCornerTest(corner),
-              child: Text(AppLocalizations.of(context)!.continuer, style: const TextStyle(fontWeight: FontWeight.bold)),
-            ),
-          ],
+              const SizedBox(height: 8),
+              Text(
+                AppLocalizations.of(context)!.fixezLaCroixRougeCoinEcran,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.outlineVariant, fontSize: 14),
+              ),
+              const SizedBox(height: 28),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.secondary,
+                  foregroundColor: Colors.black,
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                onPressed: () => _startCornerTest(corner),
+                child: Text(AppLocalizations.of(context)!.continuer, style: const TextStyle(fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -576,8 +627,8 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
     );
   }
 
-  double _cornerLeft(String corner, BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
+  double _cornerLeft(String corner, Size stageSize) {
+    final width = stageSize.width;
     switch (corner) {
       case 'bas_gauche':
       case 'haut_gauche':
@@ -585,15 +636,15 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
       case 'bas_droite':
       case 'haut_droite':
       default:
-        return width - 64;
+        return math.max(24, width - 64);
     }
   }
 
   static const double _topAreaHeight = 64.0;
   static const double _bottomAreaHeight = 110.0;
 
-  double _cornerTop(String corner, BuildContext context) {
-    final height = MediaQuery.of(context).size.height;
+  double _cornerTop(String corner, Size stageSize) {
+    final height = stageSize.height;
     switch (corner) {
       case 'haut_gauche':
       case 'haut_droite':
@@ -601,18 +652,18 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
       case 'bas_gauche':
       case 'bas_droite':
       default:
-        return height - _bottomAreaHeight - 40;
+        return math.max(_topAreaHeight + 20, height - _bottomAreaHeight - 40);
     }
   }
 
-  double _mapXToPx(double x, BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
+  double _mapXToPx(double x, Size stageSize) {
+    final width = stageSize.width;
     return (width / 2) + (x * (width / 2) * 0.85);
   }
 
-  double _mapYToPx(double y, BuildContext context) {
-    final height = MediaQuery.of(context).size.height;
-    final usableHeight = height - _topAreaHeight - _bottomAreaHeight;
+  double _mapYToPx(double y, Size stageSize) {
+    final height = stageSize.height;
+    final usableHeight = math.max(100.0, height - _topAreaHeight - _bottomAreaHeight);
     final centerY = _topAreaHeight + (usableHeight / 2);
     return centerY + (y * (usableHeight / 2) * 0.85);
   }

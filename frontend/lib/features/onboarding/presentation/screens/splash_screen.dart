@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:caredrive_ai/l10n/app_localizations.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -132,7 +134,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   Future<void> _checkFirebaseAuthAndNavigate() async {
     if (_didNavigate || !mounted) return;
     
-    final fbUser = FirebaseAuth.instance.currentUser;
+    final fbUser =
+        Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
     if (fbUser != null) {
       debugPrint('[CareDrive][Splash] Firebase user detected but no local profile - waiting for potential restoration');
       _authDelayTimer?.cancel();
@@ -316,7 +319,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
                         // Sleek Loading Indicator
                         SizedBox(
-                          width: screenWidth * 0.45,
+                          width: math.min(screenWidth * 0.45, 360.0),
                           child: Column(
                             children: [
                               ClipRRect(

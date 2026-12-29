@@ -1,10 +1,12 @@
 import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/voice_alert.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 import '../../domain/entities/test_entities.dart';
 import '../providers/test_session_provider.dart';
 /// Low-vision rescue test.
@@ -35,17 +37,17 @@ class _LowVisionTestScreenState extends ConsumerState<LowVisionTestScreen>
   // Light perception
   bool _lightOn = false;
   int _plRound = 0;
-  static const _plRounds = 2;
+  static const _plRounds = 1;
 
   // Finger counting
   int _fingerCount = 1;
   int _cdRound = 0;
-  static const _cdRounds = 2;
+  static const _cdRounds = 1;
 
   // Hand motion
   String _motionDirection = '↑';
   int _mdRound = 0;
-  static const _mdRounds = 2;
+  static const _mdRounds = 1;
   static const _directions = ['↑', '↓', '←', '→'];
 
   // Pour calibration clinique (optionnel)
@@ -198,10 +200,53 @@ class _LowVisionTestScreenState extends ConsumerState<LowVisionTestScreen>
     final eyeLabel =
         session.currentEye == EyeSide.od ? l10n.oeilDroitLabel : l10n.oeilGaucheLabel;
 
-    return Scaffold(
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        final key = event.logicalKey;
+        if (currentTest == TestType.lowVisionMD) {
+          if (key == LogicalKeyboardKey.arrowUp) {
+            _answerMD('↑');
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.arrowDown) {
+            _answerMD('↓');
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.arrowLeft) {
+            _answerMD('←');
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.arrowRight) {
+            _answerMD('→');
+            return KeyEventResult.handled;
+          }
+        } else if (currentTest == TestType.lowVisionCD) {
+          final digit = int.tryParse(event.character ?? '');
+          if (digit != null && digit >= 1 && digit <= 5) {
+            _answerCD(digit);
+            return KeyEventResult.handled;
+          }
+        } else if (currentTest == TestType.lowVisionPL) {
+          final ch = event.character?.toLowerCase();
+          if (ch == 'o' || ch == 'y' || key == LogicalKeyboardKey.enter) {
+            _answerPL(true);
+            return KeyEventResult.handled;
+          }
+          if (ch == 'n') {
+            _answerPL(false);
+            return KeyEventResult.handled;
+          }
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Column(
+        child: DesktopCenteredContent(
+          maxWidth: 900,
+          child: Column(
           children: [
             // ── warning banner ──────────────────────────────────
             Container(
@@ -277,6 +322,8 @@ class _LowVisionTestScreenState extends ConsumerState<LowVisionTestScreen>
             const SizedBox(height: 24),
           ],
         ),
+        ),
+      ),
       ),
     );
   }

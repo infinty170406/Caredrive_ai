@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/platform/desktop_capabilities.dart';
 import '../../../../core/widgets/caredrive_button.dart';
 import '../../../../core/widgets/caredrive_text_field.dart';
 import '../../../../core/services/firebase_auth_service.dart';
@@ -69,17 +70,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
 
     try {
-      final userCred = await _firebaseAuthService.signInWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
+      String uid;
+      String? fallbackName;
 
-      final uid = userCred.user!.uid;
+      if (_firebaseAuthService.isFirebaseInitialized) {
+        final userCred = await _firebaseAuthService.signInWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+        uid = userCred.user!.uid;
+        fallbackName = userCred.user!.displayName;
+      } else {
+        // Mode Desktop local (ex. Linux natif sans SDK Firebase)
+        uid = FirestoreService.hashEmail(email);
+        fallbackName = email.split('@').first;
+      }
+
       final loadedProfile = await FirestoreService().loadOrCreateUserProfile(
         uid: uid,
         email: email,
-        fallbackName: userCred.user!.displayName,
-        authProvider: 'email_password',
+        fallbackName: fallbackName,
+        authProvider: _firebaseAuthService.isFirebaseInitialized
+            ? 'email_password'
+            : 'local_desktop',
       );
 
       if (mounted) {
@@ -288,55 +301,58 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                               // -------------------------------------------------------------
                               // OPTION 1: BOUTON SE CONNECTER AVEC GOOGLE
+                              // (Masqué sur Windows/Linux où google_sign_in natif est absent)
                               // -------------------------------------------------------------
-                              OutlinedButton.icon(
-                                onPressed: _isLoading ? null : _handleGoogleSignIn,
-                                icon: Container(
-                                  padding: const EdgeInsets.all(2),
-                                  child: const Icon(
-                                    Icons.g_mobiledata_rounded,
-                                    size: 30,
-                                    color: Color(0xFF4285F4),
-                                  ),
-                                ),
-                                label: Text(AppLocalizations.of(context)!.continuerAvecGoogle,
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.onSurface,
-                                  ),
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(vertical: 14),
-                                  side: const BorderSide(color: AppColors.outlineVariant, width: 1.5),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  backgroundColor: Colors.white,
-                                  elevation: 1,
-                                ),
-                              ),
-
-                              const SizedBox(height: 20),
-
-                              // SÉPARATEUR "OU"
-                              Row(
-                                children: [
-                                  const Expanded(child: Divider(color: AppColors.outlineVariant)),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                                    child: Text(AppLocalizations.of(context)!.ouAvecVotreEMail,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: AppColors.onSurfaceVariant.withValues(alpha: 0.8),
-                                      ),
+                              if (DesktopCapabilities.supportsGoogleSignIn) ...[
+                                OutlinedButton.icon(
+                                  onPressed: _isLoading ? null : _handleGoogleSignIn,
+                                  icon: Container(
+                                    padding: const EdgeInsets.all(2),
+                                    child: const Icon(
+                                      Icons.g_mobiledata_rounded,
+                                      size: 30,
+                                      color: Color(0xFF4285F4),
                                     ),
                                   ),
-                                  const Expanded(child: Divider(color: AppColors.outlineVariant)),
-                                ],
-                              ),
+                                  label: Text(AppLocalizations.of(context)!.continuerAvecGoogle,
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.onSurface,
+                                    ),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(vertical: 14),
+                                    side: const BorderSide(color: AppColors.outlineVariant, width: 1.5),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    backgroundColor: Colors.white,
+                                    elevation: 1,
+                                  ),
+                                ),
 
-                              const SizedBox(height: 20),
+                                const SizedBox(height: 20),
+
+                                // SÉPARATEUR "OU"
+                                Row(
+                                  children: [
+                                    const Expanded(child: Divider(color: AppColors.outlineVariant)),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                                      child: Text(AppLocalizations.of(context)!.ouAvecVotreEMail,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.onSurfaceVariant.withValues(alpha: 0.8),
+                                        ),
+                                      ),
+                                    ),
+                                    const Expanded(child: Divider(color: AppColors.outlineVariant)),
+                                  ],
+                                ),
+
+                                const SizedBox(height: 20),
+                              ],
 
                               // MESSAGES D'ERREUR OU DE SUCCÈS
                               if (_errorMessage != null) ...[

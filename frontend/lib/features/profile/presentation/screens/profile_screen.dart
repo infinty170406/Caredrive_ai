@@ -6,9 +6,9 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/guided_tour_provider.dart';
 import '../../../../core/widgets/caredrive_button.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 import '../../../../core/widgets/glass_card.dart';
 import '../../../../core/widgets/interactive_app_tutorial_overlay.dart';
-import '../../../../core/widgets/modern_bottom_nav.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../vision_test/domain/entities/test_entities.dart';
 import '../../../vision_test/presentation/providers/test_session_provider.dart';
@@ -30,7 +30,9 @@ class ProfileScreen extends ConsumerWidget {
     final isTourActive = tourStage == GuidedTourStage.profile;
 
     if (profile == null) {
-      return Scaffold(
+      return DesktopAdaptiveScaffold(
+        currentIndex: 4,
+        maxContentWidth: 720,
         backgroundColor: AppColors.background,
         appBar: AppBar(
           title: Text(AppLocalizations.of(context)!.monProfilMedical,
@@ -38,7 +40,6 @@ class ProfileScreen extends ConsumerWidget {
           ),
           centerTitle: true,
         ),
-        bottomNavigationBar: const ModernBottomNav(currentIndex: 4),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24.0),
@@ -95,7 +96,9 @@ class ProfileScreen extends ConsumerWidget {
 
     return Stack(
       children: [
-        Scaffold(
+        DesktopAdaptiveScaffold(
+          currentIndex: 4,
+          maxContentWidth: 900,
           backgroundColor: AppColors.background,
           appBar: AppBar(
             backgroundColor: AppColors.surface,
@@ -120,7 +123,6 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ],
           ),
-          bottomNavigationBar: const ModernBottomNav(currentIndex: 4),
           body: SafeArea(
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),

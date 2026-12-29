@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
+import '../platform/desktop_capabilities.dart';
 
 enum RecordingState {
   idle,
@@ -43,11 +44,18 @@ class VoiceRecorderService {
   /// Demande la permission du microphone
   Future<bool> requestPermission() async {
     try {
+      if (!DesktopCapabilities.supportsPermissionHandler) {
+        return await _recorder.hasPermission();
+      }
       final status = await Permission.microphone.request();
       return status.isGranted;
     } catch (e) {
       debugPrint('[VoiceRecorderService] Erreur permission: $e');
-      return false;
+      try {
+        return await _recorder.hasPermission();
+      } catch (_) {
+        return false;
+      }
     }
   }
 

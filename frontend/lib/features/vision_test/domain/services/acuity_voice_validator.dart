@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../../../core/platform/desktop_capabilities.dart';
+
 import '../../../../core/services/voice/acuity_voice_result.dart';
 import '../../../../core/services/voice/pronunciation_decision_engine.dart';
 import '../../../../core/services/voice_recorder_service.dart';
@@ -18,7 +20,7 @@ class AcuityVoiceValidator {
         _whisperService = whisperService ?? WhisperService(allowGeminiFallback: true),
         _decisionEngine = decisionEngine ?? const PronunciationDecisionEngine();
 
-  static const captureDuration = Duration(seconds: 4); // Augmenté de 3s à 4s pour meilleure capture
+  static const captureDuration = Duration(milliseconds: 2500);
   final VoiceRecorderService _recorder;
   final WhisperService _whisperService;
   final PronunciationDecisionEngine _decisionEngine;
@@ -28,7 +30,10 @@ class AcuityVoiceValidator {
   bool get isRecording => _recorder.isRecording;
   bool get isBusy => isRecording || _isProcessing;
   Future<bool> initialize() => _recorder.requestPermission();
-  Future<bool> openSettings() => openAppSettings();
+  Future<bool> openSettings() async {
+    if (!DesktopCapabilities.supportsPermissionHandler) return false;
+    return openAppSettings();
+  }
 
   /// Un appui lance une capture courte, arrêtée automatiquement avant l'envoi.
   Future<void> captureSingleLetter({

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/caredrive_button.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 import '../../../../core/services/voice_recorder_service.dart';
 import '../../../../core/services/whisper_service.dart';
 import '../../../../core/services/text_comparison_service.dart';
@@ -408,92 +409,120 @@ ${_aiAnalysis!.recommendations}
         ),
       ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (_phase == 1) ...[
-                // Step Indicator Badge
-                Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryNavy.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.mic_rounded, size: 16, color: AppColors.primaryNavy),
-                      SizedBox(width: 6),
-                      Text(
-                        'Étape 3/3 • Vitesse Vocale & Dictaphone',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primaryNavy,
-                          fontFamily: 'Poppins',
+        child: DesktopCenteredContent(
+          maxWidth: 1040,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final isWide = constraints.maxWidth >= 820;
+              return Padding(
+                padding: EdgeInsets.all(isWide ? 24.0 : 16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (_phase == 1) ...[
+                      // Step Indicator Badge
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryNavy.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.mic_rounded, size: 16, color: AppColors.primaryNavy),
+                            SizedBox(width: 6),
+                            Text(
+                              'Étape 3/3 • Vitesse Vocale & Dictaphone',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primaryNavy,
+                                fontFamily: 'Poppins',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      _buildVoiceRecordingInstructions(),
+                      const SizedBox(height: 16),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (isWide)
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(flex: 3, child: _buildScreenTextCard()),
+                                    const SizedBox(width: 20),
+                                    Expanded(flex: 2, child: _buildDictaphoneRecorderCard()),
+                                  ],
+                                )
+                              else ...[
+                                _buildScreenTextCard(),
+                                const SizedBox(height: 16),
+                                _buildDictaphoneRecorderCard(),
+                              ],
+                              if (_isTranscribing) ...[
+                                const SizedBox(height: 20),
+                                _buildWhisperLoadingCard(),
+                              ],
+                              if (_transcriptionErrorMessage != null && !_isTranscribing) ...[
+                                const SizedBox(height: 20),
+                                _buildTranscriptionErrorCard(),
+                              ],
+                              if (_comparisonResult != null && !_isTranscribing) ...[
+                                const SizedBox(height: 20),
+                                _buildWhisperComparisonCard(),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Align(
+                        alignment: isWide ? Alignment.centerRight : Alignment.center,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: isWide ? 420 : double.infinity,
+                          ),
+                          child: _comparisonResult != null && !_isTranscribing
+                              ? CaredriveButton(
+                                  onPressed: _calculateFinalFatigueIndex,
+                                  label: AppLocalizations.of(context)!.validerEtObtenirLeBilanComplet,
+                                  icon: Icons.assessment_rounded,
+                                )
+                              : (_transcriptionErrorMessage != null && !_isTranscribing
+                                  ? CaredriveButton(
+                                      onPressed: _toggleVoiceRecording,
+                                      label: 'Réessayer l\'enregistrement',
+                                      icon: Icons.refresh_rounded,
+                                    )
+                                  : (!_recorderService.isRecording && !_isTranscribing
+                                      ? CaredriveButton(
+                                          onPressed: _toggleVoiceRecording,
+                                          label: AppLocalizations.of(context)!.demarrerLenregistrementVocal,
+                                          icon: Icons.mic_rounded,
+                                        )
+                                      : const SizedBox.shrink())),
                         ),
                       ),
                     ],
-                  ),
-                ),
-                _buildVoiceRecordingInstructions(),
-                const SizedBox(height: 16),
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildScreenTextCard(),
-                        const SizedBox(height: 16),
-                        _buildDictaphoneRecorderCard(),
-                        if (_isTranscribing) ...[
-                          const SizedBox(height: 20),
-                          _buildWhisperLoadingCard(),
-                        ],
-                        if (_transcriptionErrorMessage != null && !_isTranscribing) ...[
-                          const SizedBox(height: 20),
-                          _buildTranscriptionErrorCard(),
-                        ],
-                        if (_comparisonResult != null && !_isTranscribing) ...[
-                          const SizedBox(height: 20),
-                          _buildWhisperComparisonCard(),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                if (_comparisonResult != null && !_isTranscribing)
-                  CaredriveButton(
-                    onPressed: _calculateFinalFatigueIndex,
-                    label: AppLocalizations.of(context)!.validerEtObtenirLeBilanComplet,
-                    icon: Icons.assessment_rounded,
-                  )
-                else if (_transcriptionErrorMessage != null && !_isTranscribing)
-                  CaredriveButton(
-                    onPressed: _toggleVoiceRecording,
-                    label: 'Réessayer l\'enregistrement',
-                    icon: Icons.refresh_rounded,
-                  )
-                else if (!_recorderService.isRecording && !_isTranscribing)
-                  CaredriveButton(
-                    onPressed: _toggleVoiceRecording,
-                    label: AppLocalizations.of(context)!.demarrerLenregistrementVocal,
-                    icon: Icons.mic_rounded,
-                  ),
-              ],
 
-              if (_phase == 3 && _finalResult != null)
-                Expanded(
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    child: _buildFatigueResultsView(context, _finalResult!),
-                  ),
+                    if (_phase == 3 && _finalResult != null)
+                      Expanded(
+                        child: SingleChildScrollView(
+                          physics: const BouncingScrollPhysics(),
+                          child: _buildFatigueResultsView(context, _finalResult!),
+                        ),
+                      ),
+                  ],
                 ),
-            ],
+              );
+            },
           ),
         ),
       ),

@@ -6,6 +6,7 @@ import 'package:printing/printing.dart';
 
 import 'package:caredrive_ai/l10n/app_localizations.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 import '../../data/pdf/vision_report_generator.dart';
 import '../../domain/services/scoring_engine.dart';
 import '../providers/screening_context_provider.dart';
@@ -395,9 +396,11 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
 
   Widget _buildErrorView() {
     return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
@@ -488,6 +491,7 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
           ],
         ),
       ),
+      ),
     );
   }
 
@@ -496,50 +500,56 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
       children: [
         // Action Bar Banner
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          width: double.infinity,
           color: AppColors.primaryNavy.withValues(alpha: 0.05),
-          child: Row(
-            children: [
-              const Icon(Icons.picture_as_pdf_rounded, color: AppColors.primaryNavy, size: 28),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _secureFileName,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
-                        color: AppColors.primaryNavy,
-                      ),
-                      overflow: TextOverflow.ellipsis,
+          child: DesktopCenteredContent(
+            maxWidth: 1120,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                children: [
+                  const Icon(Icons.picture_as_pdf_rounded, color: AppColors.primaryNavy, size: 28),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _secureFileName,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                            color: AppColors.primaryNavy,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const Text(
+                          'Document conforme Arrêté N° 001/MINT/MINSANTE',
+                          style: TextStyle(fontSize: 10, color: AppColors.textSecondary),
+                        ),
+                      ],
                     ),
-                    const Text(
-                      'Document conforme Arrêté N° 001/MINT/MINSANTE',
-                      style: TextStyle(fontSize: 10, color: AppColors.textSecondary),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton.icon(
+                    onPressed: _state == PdfViewerState.saving ? null : _savePdfLocally,
+                    icon: _state == PdfViewerState.saving
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                          )
+                        : const Icon(Icons.save_alt_rounded, size: 16),
+                    label: const Text('Enregistrer', style: TextStyle(fontSize: 12)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryNavy,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              ElevatedButton.icon(
-                onPressed: _state == PdfViewerState.saving ? null : _savePdfLocally,
-                icon: _state == PdfViewerState.saving
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_alt_rounded, size: 16),
-                label: const Text('Enregistrer', style: TextStyle(fontSize: 12)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryNavy,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
         const Divider(height: 1),
@@ -548,6 +558,7 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
         Expanded(
           child: PdfPreview(
             build: (format) => _pdfBytes!,
+            maxPageWidth: 820,
             allowPrinting: true,
             allowSharing: true,
             canChangeOrientation: false,

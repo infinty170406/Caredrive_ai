@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/guided_tour_provider.dart';
 import '../../../../core/widgets/caredrive_button.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 import '../../../../core/widgets/interactive_app_tutorial_overlay.dart';
 import '../../../../features/profile/domain/entities/user_profile.dart';
 import '../../../../features/profile/presentation/providers/profile_provider.dart';
@@ -231,60 +232,32 @@ class _DriverRegistrationScreenState
             ),
           ),
           body: SafeArea(
-            child: Form(
-              key: _formKey,
-              child: ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  Text(AppLocalizations.of(context)!.identification,
-                    style: Theme.of(context).textTheme.headlineLarge,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    AppLocalizations.of(context)!.identiteEtPermisDesc,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: AppColors.onSurfaceVariant,
-                        ),
-                  ),
-                  const SizedBox(height: 24),
+            child: DesktopCenteredContent(
+              maxWidth: 920,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final isWide = constraints.maxWidth >= 720;
 
-                  // 1. Nom complet
-                  _field(
+                  final fullNameField = _field(
                     controller: _fullNameController,
                     label: AppLocalizations.of(context)!.nomCompletLabel,
                     hint: AppLocalizations.of(context)!.nomCompletHint,
-                    validator: (v) =>
-                        (v == null || v.trim().isEmpty)
-                            ? AppLocalizations.of(context)!.nomCompletRequis
-                            : null,
-                  ),
-                  const SizedBox(height: 16),
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? AppLocalizations.of(context)!.nomCompletRequis
+                        : null,
+                  );
 
-                  // 2. Date de naissance
-                  _birthDateField(context),
-                  const SizedBox(height: 16),
-
-                  // 3. Sexe
-                  _genderSelector(context),
-                  const SizedBox(height: 16),
-
-                  // 4. Numéro de téléphone
-                  _field(
+                  final phoneField = _field(
                     controller: _phoneController,
                     label: AppLocalizations.of(context)!.numeroDeTelephoneLabel,
                     hint: '+237 6XX XX XX XX',
                     keyboardType: TextInputType.phone,
-                    validator: (v) =>
-                        (v == null || v.trim().isEmpty)
-                            ? AppLocalizations.of(context)!.numeroDeTelephoneRequis
-                            : null,
-                  ),
-                  const SizedBox(height: 16),
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? AppLocalizations.of(context)!.numeroDeTelephoneRequis
+                        : null,
+                  );
 
-                  // 5. Pièce d'identité (Permis / CNI avec Boutons Radio)
-                  _idTypeRadioSelector(context),
-                  const SizedBox(height: 12),
-                  _field(
+                  final idNumberField = _field(
                     controller: _idNumberController,
                     label: _idType == 'permis'
                         ? AppLocalizations.of(context)!.nDePermisLabel
@@ -297,43 +270,128 @@ class _DriverRegistrationScreenState
                             ? AppLocalizations.of(context)!.nDePermisRequis
                             : AppLocalizations.of(context)!.nDeCniRequis)
                         : null,
-                  ),
-                  const SizedBox(height: 16),
+                  );
 
-                  // 6. Localisation actuelle (remplace la région)
-                  _field(
+                  final locationField = _field(
                     controller: _locationController,
                     label: AppLocalizations.of(context)!.localisationActuelleLabel,
                     hint: AppLocalizations.of(context)!.localisationActuelleHint,
                     validator: (v) => (v == null || v.trim().isEmpty)
                         ? AppLocalizations.of(context)!.localisationActuelleRequise
                         : null,
-                  ),
-                  const SizedBox(height: 16),
+                  );
 
-                  // 7. Classe de permis visée
-                  _licenseClassSelector(context),
-                  const SizedBox(height: 16),
-
-                  // 8. Switches correcteurs & monophtalmie
-                  _correctionSwitch(context),
-                  const SizedBox(height: 8),
-                  _monophtalmieSwitch(context),
-                  const SizedBox(height: 24),
-
-                  CaredriveButton(
-                    label: AppLocalizations.of(context)!.demarrerLeDepistage,
-                    icon: Icons.visibility,
-                    onPressed: _saveAndStart,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(AppLocalizations.of(context)!.champsObligatoiresDonneesChiffreesDeBoutEnBout,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: AppColors.onSurfaceVariant.withValues(alpha: 0.7),
+                  return Form(
+                    key: _formKey,
+                    child: ListView(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isWide ? 32 : 20,
+                        vertical: isWide ? 28 : 20,
+                      ),
+                      children: [
+                        Text(
+                          AppLocalizations.of(context)!.identification,
+                          style: Theme.of(context).textTheme.headlineLarge,
                         ),
-                  ),
-                  const SizedBox(height: 24),
-                ],
+                        const SizedBox(height: 4),
+                        Text(
+                          AppLocalizations.of(context)!.identiteEtPermisDesc,
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: AppColors.onSurfaceVariant,
+                              ),
+                        ),
+                        const SizedBox(height: 24),
+
+                        if (isWide) ...[
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: fullNameField),
+                              const SizedBox(width: 16),
+                              Expanded(child: _birthDateField(context)),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Expanded(child: _genderSelector(context)),
+                              const SizedBox(width: 16),
+                              Expanded(child: phoneField),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          _idTypeRadioSelector(context),
+                          const SizedBox(height: 12),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: idNumberField),
+                              const SizedBox(width: 16),
+                              Expanded(child: locationField),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          _licenseClassSelector(context),
+                          const SizedBox(height: 16),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: _correctionSwitch(context)),
+                              const SizedBox(width: 16),
+                              Expanded(child: _monophtalmieSwitch(context)),
+                            ],
+                          ),
+                        ] else ...[
+                          fullNameField,
+                          const SizedBox(height: 16),
+                          _birthDateField(context),
+                          const SizedBox(height: 16),
+                          _genderSelector(context),
+                          const SizedBox(height: 16),
+                          phoneField,
+                          const SizedBox(height: 16),
+                          _idTypeRadioSelector(context),
+                          const SizedBox(height: 12),
+                          idNumberField,
+                          const SizedBox(height: 16),
+                          locationField,
+                          const SizedBox(height: 16),
+                          _licenseClassSelector(context),
+                          const SizedBox(height: 16),
+                          _correctionSwitch(context),
+                          const SizedBox(height: 8),
+                          _monophtalmieSwitch(context),
+                        ],
+                        const SizedBox(height: 28),
+
+                        Align(
+                          alignment: isWide ? Alignment.centerRight : Alignment.center,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: isWide ? 360 : double.infinity,
+                            ),
+                            child: CaredriveButton(
+                              label: AppLocalizations.of(context)!.demarrerLeDepistage,
+                              icon: Icons.visibility,
+                              onPressed: _saveAndStart,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          AppLocalizations.of(context)!
+                              .champsObligatoiresDonneesChiffreesDeBoutEnBout,
+                          textAlign: isWide ? TextAlign.right : TextAlign.left,
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                color: AppColors.onSurfaceVariant.withValues(alpha: 0.7),
+                              ),
+                        ),
+                        const SizedBox(height: 24),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
           ),

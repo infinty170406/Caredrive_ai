@@ -1,6 +1,7 @@
 import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 
 class AuditLogsScreen extends StatefulWidget {
   const AuditLogsScreen({super.key});
@@ -70,7 +71,9 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
         backgroundColor: AppColors.primaryBlue,
         foregroundColor: Colors.white,
       ),
-      body: Column(
+      body: DesktopCenteredContent(
+        maxWidth: 960,
+        child: Column(
         children: [
           // Header summary container
           Container(
@@ -140,6 +143,7 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

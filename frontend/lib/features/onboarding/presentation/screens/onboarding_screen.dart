@@ -1,10 +1,12 @@
 import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/tutorial_storage_service.dart';
 import '../../../../core/widgets/caredrive_button.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 
 class OnboardingPageData {
   final String badgeText;
@@ -95,10 +97,31 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Widget build(BuildContext context) {
     final pages = _getPages(context);
 
-    return Scaffold(
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        if (event.logicalKey == LogicalKeyboardKey.arrowRight ||
+            event.logicalKey == LogicalKeyboardKey.enter) {
+          _goNext(pages.length);
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowLeft &&
+            _currentPage > 0) {
+          _pageController.previousPage(
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeInOut,
+          );
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Column(
+        child: DesktopCenteredContent(
+          maxWidth: 720,
+          child: Column(
           children: [
             // Top Bar with Logo and Skip Button
             Padding(
@@ -257,18 +280,23 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  CaredriveButton(
-                    label: _currentPage == pages.length - 1
-                        ? AppLocalizations.of(context)!.seConnecterOuDemarrer
-                        : AppLocalizations.of(context)!.continuer,
-                    icon: Icons.arrow_forward_rounded,
-                    onPressed: () => _goNext(pages.length),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: CaredriveButton(
+                      label: _currentPage == pages.length - 1
+                          ? AppLocalizations.of(context)!.seConnecterOuDemarrer
+                          : AppLocalizations.of(context)!.continuer,
+                      icon: Icons.arrow_forward_rounded,
+                      onPressed: () => _goNext(pages.length),
+                    ),
                   ),
                 ],
               ),
             ),
           ],
         ),
+        ),
+      ),
       ),
     );
   }

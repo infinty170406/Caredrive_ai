@@ -85,7 +85,7 @@
   "testOeilDroitTermine": "Right eye test completed",
   "transitionConsigneOeilGauche": "Now, cover your right eye and uncover your left eye.",
   "jeSuisPretOeilGauche": "I'm ready — Start left eye",
-  "scoreOeilDroitEnregistre": "Right Eye Score: {score} / 30 (recorded)",
+  "scoreOeilDroitEnregistre": "Right Eye Score: {score} / 10 (recorded)",
   "@scoreOeilDroitEnregistre": {
     "placeholders": {
       "score": {

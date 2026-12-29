@@ -38,8 +38,10 @@ class ScreeningContext {
 }
 
 class ScreeningContextNotifier extends StateNotifier<ScreeningContext> {
-  ScreeningContextNotifier({double initialPpi = 0})
-      : super(ScreeningContext(ppi: initialPpi));
+  ScreeningContextNotifier({
+    double initialPpi = 0,
+    double initialDistanceCm = IrisDistanceCalculator.nominalWorkingDistanceCm,
+  }) : super(ScreeningContext(ppi: initialPpi, distanceCm: initialDistanceCm));
 
   /// Met à jour la mesure de distance œil–écran issue du pipeline IA.
   void updateDistance({
@@ -56,6 +58,18 @@ class ScreeningContextNotifier extends StateNotifier<ScreeningContext> {
       ppi: state.ppi,
       focalLengthPixels: focalLengthPixels,
       irisDiameterPixels: irisDiameterPixels,
+    );
+  }
+
+  /// Met à jour manuellement la distance de travail (utile sur Desktop : 50–100 cm).
+  void updateWorkingDistanceCm(double distanceCm) {
+    if (distanceCm <= 0) return;
+    state = ScreeningContext(
+      distanceCm: distanceCm,
+      tiltDeg: state.tiltDeg,
+      ppi: state.ppi,
+      focalLengthPixels: state.focalLengthPixels,
+      irisDiameterPixels: state.irisDiameterPixels,
     );
   }
 

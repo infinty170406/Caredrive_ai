@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 import '../../../profile/domain/entities/user_profile.dart';
 import '../../../profile/presentation/providers/profile_provider.dart';
 import '../../../vision_test/presentation/providers/screening_verdict_provider.dart';
@@ -33,7 +34,9 @@ class SettingsScreen extends ConsumerWidget {
         ),
       ),
       body: SafeArea(
-        child: ListView(
+        child: DesktopCenteredContent(
+          maxWidth: 840,
+          child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
             _sectionTitle(context, AppLocalizations.of(context)!.sectionCompte),
@@ -85,6 +88,14 @@ class SettingsScreen extends ConsumerWidget {
               subtitle: AppLocalizations.of(context)!.rappelReculOptotype,
               value: settings.checkDistanceOnStartup,
               onChanged: (v) => ref.read(settingsProvider.notifier).setCheckDistanceOnStartup(v),
+            ),
+            _buildTile(
+              context,
+              icon: Icons.desktop_windows_rounded,
+              title: AppLocalizations.of(context)!.etalonnageResolutionEcranPpi,
+              subtitle: 'Calibrer la règle 5 cm et la distance œil–écran (recommandé sur PC)',
+              trailing: const Icon(Icons.chevron_right, color: AppColors.primary),
+              onTap: () => context.push('/calibration-ecran'),
             ),
             const SizedBox(height: 24),
             _sectionTitle(context, AppLocalizations.of(context)!.sectionEvaluationFatigue),
@@ -213,6 +224,7 @@ class SettingsScreen extends ConsumerWidget {
               onTap: () => _showHelpDialog(context),
             ),
           ],
+        ),
         ),
       ),
     );

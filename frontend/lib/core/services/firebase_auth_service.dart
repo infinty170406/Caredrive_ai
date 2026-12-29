@@ -1,9 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:app_links/app_links.dart';
+import '../platform/desktop_capabilities.dart';
 
 class FirebaseAuthService {
   static const String _keyPendingEmail = 'pending_email_link_auth';
@@ -12,10 +14,15 @@ class FirebaseAuthService {
   factory FirebaseAuthService() => _instance;
   FirebaseAuthService._internal();
 
-  final FirebaseAuth _auth = FirebaseAuth.instance;
   final AppLinks _appLinks = AppLinks();
 
-  FirebaseAuth get auth => _auth;
+  bool get isFirebaseInitialized => Firebase.apps.isNotEmpty;
+
+  FirebaseAuth get auth => FirebaseAuth.instance;
+  FirebaseAuth get _auth => FirebaseAuth.instance;
+
+  User? get currentUserOrNull =>
+      isFirebaseInitialized ? FirebaseAuth.instance.currentUser : null;
 
   /// Création de compte Firebase avec e-mail et mot de passe
   Future<UserCredential> createUserWithEmailAndPassword({
@@ -168,6 +175,16 @@ class FirebaseAuthService {
     required void Function(String verificationId) onCodeAutoRetrievalTimeout,
     int? forceResendingToken,
   }) async {
+    if (!DesktopCapabilities.supportsPhoneOtp) {
+      onVerificationFailed(
+        FirebaseAuthException(
+          code: 'operation-not-allowed',
+          message:
+              'La connexion par SMS OTP n\'est pas disponible sur Desktop. Utilisez l\'e-mail et le mot de passe.',
+        ),
+      );
+      return;
+    }
     try {
       // Définir la langue en français pour les SMS de validation
       await _auth.setLanguageCode('fr');
@@ -230,6 +247,12 @@ class FirebaseAuthService {
   /// la couche Google peut produire des erreurs Phenotype / DEVELOPER_ERROR.
   /// On les traite comme un échec non bloquant pour garder l'application utilisable.
   Future<UserCredential?> signInWithGoogle() async {
+    if (!DesktopCapabilities.supportsGoogleSignIn) {
+      debugPrint(
+        'AUTH_LOG: Google Sign-In natif non supporté sur cette plateforme Desktop (Windows/Linux).',
+      );
+      return null;
+    }
     try {
       if (kIsWeb) {
         final GoogleAuthProvider googleProvider = GoogleAuthProvider();
@@ -294,6 +317,7 @@ class FirebaseAuthService {
 
   /// Déconnexion utilisateur Firebase
   Future<void> signOut() async {
+    if (!isFirebaseInitialized) return;
     await _auth.signOut();
   }
 }

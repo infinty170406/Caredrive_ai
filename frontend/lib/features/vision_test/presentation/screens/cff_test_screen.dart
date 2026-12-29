@@ -1,6 +1,7 @@
 import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../domain/entities/test_entities.dart';
@@ -8,6 +9,7 @@ import '../providers/fatigue_provider.dart';
 import 'contrast_acuity_test_screen.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/caredrive_button.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 
 class CffTestScreen extends ConsumerStatefulWidget {
   static const String routeName = '/cff-test';
@@ -19,12 +21,12 @@ class CffTestScreen extends ConsumerStatefulWidget {
 }
 
 class _CffTestScreenState extends ConsumerState<CffTestScreen> with TickerProviderStateMixin {
-  static const int _maxTrials = 3;
+  static const int _maxTrials = 2;
   int _currentTrial = 1;
 
   double _currentFrequencyHz = 60.0;
   final double _minFrequencyHz = 25.0;
-  final double _decrementStepHz = 1.0; // 1 Hz par étape
+  final double _decrementStepHz = 1.5; // 1.5 Hz par étape (7.5 Hz/s)
 
   bool _isRunning = false;
   bool _isLightVisible = true;
@@ -86,8 +88,8 @@ class _CffTestScreenState extends ConsumerState<CffTestScreen> with TickerProvid
   void _onDecrementTick(Duration elapsed) {
     if (!_isRunning) return;
 
-    // Décrémenter la fréquence toutes les 250ms (4 Hz/s)
-    if (elapsed - _lastDecrementTime >= const Duration(milliseconds: 250)) {
+    // Décrémenter la fréquence toutes les 200ms (7.5 Hz/s)
+    if (elapsed - _lastDecrementTime >= const Duration(milliseconds: 200)) {
       _lastDecrementTime = elapsed;
       if (_currentFrequencyHz > _minFrequencyHz) {
         if (mounted) {
@@ -143,7 +145,24 @@ class _CffTestScreenState extends ConsumerState<CffTestScreen> with TickerProvid
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        if (event.logicalKey == LogicalKeyboardKey.space ||
+            event.logicalKey == LogicalKeyboardKey.enter) {
+          if (_isRunning) {
+            _stopTrial();
+          } else if (_trialFinished) {
+            _nextTrialOrFinish();
+          } else {
+            _startTrial();
+          }
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         backgroundColor: AppColors.surface,
@@ -173,9 +192,11 @@ class _CffTestScreenState extends ConsumerState<CffTestScreen> with TickerProvid
         ),
       ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20.0),
-          child: Column(
+        child: DesktopCenteredContent(
+          maxWidth: 720,
+          child: Padding(
+            padding: const EdgeInsets.all(20.0),
+            child: Column(
             children: [
               // Step Indicator Badge
               Container(
@@ -262,55 +283,60 @@ class _CffTestScreenState extends ConsumerState<CffTestScreen> with TickerProvid
               const Spacer(),
 
               // Clinical Dark Box Stimulus Container for Optic Isolation
-              Container(
-                width: double.infinity,
-                height: 240,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0F172A),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.primaryNavy.withValues(alpha: 0.3)),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Colors.black26,
-                      blurRadius: 12,
-                      offset: Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: Center(
-                  child: Container(
-                    width: 150,
-                    height: 150,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: _isRunning
-                          ? (_isLightVisible
-                              ? Colors.amberAccent
-                              : const Color(0xFF0F172A))
-                          : Colors.amberAccent.withValues(alpha: 0.4),
-                      boxShadow: _isRunning && _isLightVisible
-                          ? [
-                              BoxShadow(
-                                color: Colors.amberAccent.withValues(alpha: 0.8),
-                                blurRadius: 35,
-                                spreadRadius: 10,
-                              )
-                            ]
-                          : [],
-                    ),
-                    child: !_isRunning && !_trialFinished
-                        ? const Center(
-                            child: Text(
-                              'Appuyez sur\nDémarrer',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
+              Flexible(
+                child: Container(
+                  width: double.infinity,
+                  constraints: const BoxConstraints(
+                    minHeight: 160,
+                    maxHeight: 240,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0F172A),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.primaryNavy.withValues(alpha: 0.3)),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Colors.black26,
+                        blurRadius: 12,
+                        offset: Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: Container(
+                      width: 140,
+                      height: 140,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: _isRunning
+                            ? (_isLightVisible
+                                ? Colors.amberAccent
+                                : const Color(0xFF0F172A))
+                            : Colors.amberAccent.withValues(alpha: 0.4),
+                        boxShadow: _isRunning && _isLightVisible
+                            ? [
+                                BoxShadow(
+                                  color: Colors.amberAccent.withValues(alpha: 0.8),
+                                  blurRadius: 35,
+                                  spreadRadius: 10,
+                                )
+                              ]
+                            : [],
+                      ),
+                      child: !_isRunning && !_trialFinished
+                          ? const Center(
+                              child: Text(
+                                'Appuyez sur\nDémarrer',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                ),
                               ),
-                            ),
-                          )
-                        : null,
+                            )
+                          : null,
+                    ),
                   ),
                 ),
               ),
@@ -381,6 +407,8 @@ class _CffTestScreenState extends ConsumerState<CffTestScreen> with TickerProvid
             ],
           ),
         ),
+        ),
+      ),
       ),
     );
   }

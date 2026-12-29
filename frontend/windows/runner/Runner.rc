@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "caredrive_ai" "\0"
+            VALUE "CompanyName", "CareDrive AI" "\0"
+            VALUE "FileDescription", "CareDrive IA - Depistage Visuel" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "caredrive_ai" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 CareDrive AI. All rights reserved." "\0"
             VALUE "OriginalFilename", "caredrive_ai.exe" "\0"
-            VALUE "ProductName", "caredrive_ai" "\0"
+            VALUE "ProductName", "CareDrive IA" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

@@ -48,6 +48,7 @@ class TestSelectionDialog extends StatelessWidget {
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: ConstrainedBox(
         constraints: BoxConstraints(
+          maxWidth: 560,
           maxHeight: MediaQuery.of(context).size.height * 0.85,
         ),
         child: Padding(

@@ -47,7 +47,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       // Read profile state at each navigation - DO NOT watch in provider scope
       final userProfileState = ref.read(userProfileProvider);
-      final fbUser = FirebaseAuthService().auth.currentUser;
+      final fbUser = FirebaseAuthService().currentUserOrNull;
       final isLoggedIn = userProfileState.hasProfile || fbUser != null;
 
       final path = state.matchedLocation;

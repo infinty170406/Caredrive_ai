@@ -27,6 +27,7 @@ class TestInstructionDialog extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
         constraints: BoxConstraints(
+          maxWidth: 540,
           maxHeight: MediaQuery.of(context).size.height * 0.85,
         ),
         child: Padding(

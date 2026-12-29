@@ -5,8 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/guided_tour_provider.dart';
 import '../../../../core/widgets/caredrive_button.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 import '../../../../core/widgets/interactive_app_tutorial_overlay.dart';
-import '../../../../core/widgets/modern_bottom_nav.dart';
 import '../../../vision_test/domain/entities/test_entities.dart';
 import '../../../vision_test/domain/entities/driver_candidate.dart';
 import '../../../vision_test/presentation/providers/test_session_provider.dart';
@@ -61,7 +61,9 @@ class DriverSearchHistoryScreen extends ConsumerWidget {
 
     return Stack(
       children: [
-        Scaffold(
+        DesktopAdaptiveScaffold(
+          currentIndex: 2,
+          maxContentWidth: 960,
           backgroundColor: AppColors.background,
           appBar: AppBar(
             title: Text(
@@ -83,7 +85,6 @@ class DriverSearchHistoryScreen extends ConsumerWidget {
               onPressed: () => context.canPop() ? context.pop() : context.go('/dashboard'),
             ),
           ),
-          bottomNavigationBar: const ModernBottomNav(currentIndex: 2),
           body: RefreshIndicator(
             onRefresh: () async {
               await ref.read(testHistoryProvider.notifier).loadFromFirestore(email: userEmail);

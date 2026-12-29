@@ -85,7 +85,7 @@
   "testOeilDroitTermine": "Test de l'œil droit terminé",
   "transitionConsigneOeilGauche": "Maintenant, couvrez l'œil droit et découvrez l'œil gauche.",
   "jeSuisPretOeilGauche": "Je suis prêt — Démarrer l'œil gauche",
-  "scoreOeilDroitEnregistre": "Score Œil Droit : {score} / 30 (enregistré)",
+  "scoreOeilDroitEnregistre": "Score Œil Droit : {score} / 10 (enregistré)",
   "@scoreOeilDroitEnregistre": {
     "placeholders": {
       "score": {

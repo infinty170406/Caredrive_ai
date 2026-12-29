@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import '../platform/desktop_capabilities.dart';
 
 /// Synthèse vocale (TTS) — utilisée pour lire à haute voix les instructions
 /// et consignes des tests optométriques et l'alerte vocale de recadrage visuel.
@@ -11,6 +12,7 @@ class VoiceAlert {
   static String _currentLang = '';
 
   static Future<void> ensureInitialized({String languageCode = 'fr'}) async {
+    if (!DesktopCapabilities.supportsNativeTts) return;
     final targetLang = languageCode.startsWith('en') ? 'en-US' : 'fr-FR';
     if (_initialized && _currentLang == targetLang) return;
     try {
@@ -26,6 +28,7 @@ class VoiceAlert {
 
   /// Émet une instruction vocale générique pour les tests cliniques.
   static Future<void> speak(String message, {String languageCode = 'fr'}) async {
+    if (!DesktopCapabilities.supportsNativeTts) return;
     await ensureInitialized(languageCode: languageCode);
     try {
       await _tts.stop();
@@ -44,6 +47,7 @@ class VoiceAlert {
   }
 
   static Future<void> stop() async {
+    if (!DesktopCapabilities.supportsNativeTts) return;
     try {
       await _tts.stop();
     } catch (e) {

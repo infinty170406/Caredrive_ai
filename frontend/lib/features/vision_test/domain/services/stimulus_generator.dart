@@ -76,6 +76,20 @@ class VisualFieldStimulusSettings {
     maxInterStimulusDelayMs: 1100,
     postStimulusResponseWindowMs: 500,
   );
+
+  /// Profil de dépistage rapide (réduit la durée totale du champ visuel à ~35-45 s)
+  static const VisualFieldStimulusSettings fastScreening =
+      VisualFieldStimulusSettings(
+    minDurationMs: 250,
+    maxDurationMs: 320,
+    minSizePx: 18.0,
+    maxSizePx: 26.0,
+    minIntensity: 0.45,
+    maxIntensity: 1.0,
+    minInterStimulusDelayMs: 350,
+    maxInterStimulusDelayMs: 550,
+    postStimulusResponseWindowMs: 450,
+  );
 }
 
 /// Générateur de stimuli visuels pour le protocole Melbourne Rapid Fields.

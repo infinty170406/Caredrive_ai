@@ -84,20 +84,26 @@ class _PageTutorialOverlayState extends State<PageTutorialOverlay>
           left: 16,
           right: 16,
           top: media.height * (0.5 + step.targetAlignment.y * 0.4) - (media.height * step.targetHeightRatio * 0.5),
-          child: ScaleTransition(
-            scale: _pulseAnimation,
-            child: Container(
-              height: media.height * step.targetHeightRatio,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.mainGreen, width: 2.5),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.mainGreen.withValues(alpha: 0.5),
-                    blurRadius: 20,
-                    spreadRadius: 4,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 960),
+              child: ScaleTransition(
+                scale: _pulseAnimation,
+                child: Container(
+                  width: double.infinity,
+                  height: media.height * step.targetHeightRatio,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.mainGreen, width: 2.5),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.mainGreen.withValues(alpha: 0.5),
+                        blurRadius: 20,
+                        spreadRadius: 4,
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -109,9 +115,12 @@ class _PageTutorialOverlayState extends State<PageTutorialOverlay>
           right: 20,
           bottom: step.targetAlignment.y < 0 ? 30 : null,
           top: step.targetAlignment.y >= 0 ? 60 : null,
-          child: Material(
-            color: Colors.transparent,
-            child: GlassCard(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Material(
+                color: Colors.transparent,
+                child: GlassCard(
               padding: const EdgeInsets.all(20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -232,6 +241,8 @@ class _PageTutorialOverlayState extends State<PageTutorialOverlay>
                 ],
               ),
             ),
+          ),
+          ),
           ),
         ),
       ],

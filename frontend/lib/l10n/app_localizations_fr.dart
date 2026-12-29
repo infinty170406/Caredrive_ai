@@ -291,7 +291,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String scoreOeilDroitEnregistre(int score) {
-    return 'Score Œil Droit : $score / 30 (enregistré)';
+    return 'Score Œil Droit : $score / 10 (enregistré)';
   }
 
   @override

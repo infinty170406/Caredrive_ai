@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/caredrive_button.dart';
+import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 import '../../../../core/network/backend_api_client.dart';
 
 class SyncStatusScreen extends ConsumerStatefulWidget {
@@ -63,9 +64,11 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
         backgroundColor: AppColors.primaryBlue,
         foregroundColor: Colors.white,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
+      body: DesktopCenteredContent(
+        maxWidth: 820,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Backend Connection Status Card
@@ -159,6 +162,7 @@ class _SyncStatusScreenState extends ConsumerState<SyncStatusScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }
