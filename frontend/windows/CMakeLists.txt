@@ -1,5 +1,8 @@
 # Project-level configuration.
 cmake_minimum_required(VERSION 3.14)
+# Allow third-party extracted CMake projects (e.g. firebase_cpp_sdk_windows)
+# that still declare cmake_minimum_required(< 3.5) to configure under CMake 4.x.
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 project(caredrive_ai LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
