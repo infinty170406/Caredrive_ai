@@ -179,12 +179,16 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
         session: sessionState,
       );
 
-      // Ouvrir le sélecteur de partage / enregistrement système natif pour que le fichier
-      // soit immédiatement accessible et récupérable par l'utilisateur (Téléchargements, Drive, etc.)
-      await Printing.sharePdf(
-        bytes: _pdfBytes!,
-        filename: _secureFileName,
-      );
+      // Ouvrir le sélecteur de partage / enregistrement système natif si disponible
+      // (non bloquant sur Desktop où le fichier local est déjà enregistré).
+      try {
+        await Printing.sharePdf(
+          bytes: _pdfBytes!,
+          filename: _secureFileName,
+        );
+      } catch (shareErr) {
+        debugPrint('[PdfViewerScreen] Partage natif ignoré après enregistrement: $shareErr');
+      }
 
       if (!mounted) return;
       setState(() => _state = PdfViewerState.ready);

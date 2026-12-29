@@ -68,8 +68,9 @@ class VoiceRecorderService {
     }
 
     final tempDirectory = await getTemporaryDirectory();
+    final sep = Platform.pathSeparator;
     _currentAudioPath =
-        '${tempDirectory.path}/voice_record_${DateTime.now().microsecondsSinceEpoch}.wav';
+        '${tempDirectory.path}${sep}voice_record_${DateTime.now().microsecondsSinceEpoch}.wav';
     try {
       await _recorder.start(
         const RecordConfig(
@@ -143,18 +144,26 @@ class VoiceRecorderService {
   /// Met en pause l'enregistrement
   Future<void> pauseRecording() async {
     if (_state == RecordingState.recording) {
-      await _recorder.pause();
-      _state = RecordingState.paused;
-      _onStateUpdate();
+      try {
+        await _recorder.pause();
+        _state = RecordingState.paused;
+        _onStateUpdate();
+      } catch (e) {
+        debugPrint('[VoiceRecorderService] Erreur pause: $e');
+      }
     }
   }
 
   /// Reprend l'enregistrement
   Future<void> resumeRecording() async {
     if (_state == RecordingState.paused) {
-      await _recorder.resume();
-      _state = RecordingState.recording;
-      _onStateUpdate();
+      try {
+        await _recorder.resume();
+        _state = RecordingState.recording;
+        _onStateUpdate();
+      } catch (e) {
+        debugPrint('[VoiceRecorderService] Erreur reprise: $e');
+      }
     }
   }
 
@@ -174,10 +183,18 @@ class VoiceRecorderService {
     _onStateUpdate();
 
     _waveBuffer.fillRange(0, _waveBuffer.length, 0.0);
-    _amplitudeController.add(List.unmodifiable(_waveBuffer));
+    if (!_amplitudeController.isClosed) {
+      _amplitudeController.add(List.unmodifiable(_waveBuffer));
+    }
 
     final finalMs = _elapsedMilliseconds;
-    final path = await _recorder.stop() ?? _currentAudioPath;
+    String? path;
+    try {
+      path = await _recorder.stop() ?? _currentAudioPath;
+    } catch (e) {
+      debugPrint('[VoiceRecorderService] Erreur arrêt enregistrement: $e');
+      path = _currentAudioPath;
+    }
     if (path == null || !File(path).existsSync()) {
       throw StateError('Aucun fichier audio n’a été produit.');
     }
@@ -203,7 +220,9 @@ class VoiceRecorderService {
     _elapsedMilliseconds = 0;
     _currentAudioPath = null;
     _waveBuffer.fillRange(0, _waveBuffer.length, 0.0);
-    _amplitudeController.add(List.unmodifiable(_waveBuffer));
+    if (!_amplitudeController.isClosed) {
+      _amplitudeController.add(List.unmodifiable(_waveBuffer));
+    }
     _onStateUpdate();
   }
 

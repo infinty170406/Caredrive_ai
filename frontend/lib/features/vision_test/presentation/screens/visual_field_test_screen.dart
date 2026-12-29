@@ -53,6 +53,7 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
 
   Timer? _stimulusTimer;
   Timer? _interStimulusTimer;
+  Timer? _postStimulusTimer;
   StreamSubscription<bool>? _fixationSubscription;
 
   @override
@@ -68,6 +69,7 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
   void dispose() {
     _stimulusTimer?.cancel();
     _interStimulusTimer?.cancel();
+    _postStimulusTimer?.cancel();
     _fixationSubscription?.cancel();
     _eyeTracker.dispose();
     super.dispose();
@@ -160,7 +162,8 @@ class _VisualFieldTestScreenState extends ConsumerState<VisualFieldTestScreen> {
         });
 
         // Si aucune réponse pendant l'apparition (stimulus manqué ou Faux Négatif)
-        Timer(Duration(milliseconds: _engine!.settings.postStimulusResponseWindowMs), () {
+        _postStimulusTimer?.cancel();
+        _postStimulusTimer = Timer(Duration(milliseconds: _engine!.settings.postStimulusResponseWindowMs), () {
           if (!mounted) return;
           if (!_respondedToCurrent && _activeStimulus != null) {
             _recordResponse(wasSeen: false, reactionTimeMs: null);

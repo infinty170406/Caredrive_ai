@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../../../../core/platform/desktop_capabilities.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/caredrive_button.dart';
 import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
@@ -166,11 +167,17 @@ class _ReadingSpeedTestScreenState
           SnackBar(
             content: Text(AppLocalizations.of(context)!.accesAuMicrophoneRequisPourEnregistrerLaVoix),
             backgroundColor: AppColors.error,
-            action: SnackBarAction(
-              label: 'Paramètres',
-              textColor: Colors.white,
-              onPressed: () => openAppSettings(),
-            ),
+            action: DesktopCapabilities.supportsPermissionHandler
+                ? SnackBarAction(
+                    label: 'Paramètres',
+                    textColor: Colors.white,
+                    onPressed: () {
+                      try {
+                        openAppSettings();
+                      } catch (_) {}
+                    },
+                  )
+                : null,
           ),
         );
         return;
@@ -1361,12 +1368,17 @@ ${_aiAnalysis!.recommendations}
               ),
             ),
           ),
-          if (_transcriptionErrorType == TranscriptionErrorType.permissionDenied) ...[
+          if (_transcriptionErrorType == TranscriptionErrorType.permissionDenied &&
+              DesktopCapabilities.supportsPermissionHandler) ...[
             const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
-                onPressed: () => openAppSettings(),
+                onPressed: () {
+                  try {
+                    openAppSettings();
+                  } catch (_) {}
+                },
                 icon: const Icon(Icons.settings_outlined, size: 18),
                 label: const Text("Ouvrir les Paramètres de l'appareil"),
                 style: OutlinedButton.styleFrom(

@@ -14,7 +14,7 @@ class FirebaseAuthService {
   factory FirebaseAuthService() => _instance;
   FirebaseAuthService._internal();
 
-  final AppLinks _appLinks = AppLinks();
+  AppLinks? _appLinks;
 
   bool get isFirebaseInitialized => Firebase.apps.isNotEmpty;
 
@@ -147,19 +147,32 @@ class FirebaseAuthService {
 
   /// Écoute les liens profonds entrants (Deep Links / App Links) lors de l'ouverture de l'application
   void initializeLinkListener(Function(String link) onLinkReceived) {
-    // Écouter les liens durant la session
-    _appLinks.stringLinkStream.listen((String link) {
-      if (isSignInWithEmailLink(link)) {
-        onLinkReceived(link);
-      }
-    });
+    if (!isFirebaseInitialized) return;
+    try {
+      final links = _appLinks ??= AppLinks();
+      // Écouter les liens durant la session
+      links.stringLinkStream.listen(
+        (String link) {
+          if (isSignInWithEmailLink(link)) {
+            onLinkReceived(link);
+          }
+        },
+        onError: (Object e) {
+          debugPrint('AUTH_LOG: Deep link stream error ignored: $e');
+        },
+      );
 
-    // Vérifier si l'app a été démarrée à partir d'un lien profond
-    _appLinks.getInitialLinkString().then((link) {
-      if (link != null && isSignInWithEmailLink(link)) {
-        onLinkReceived(link);
-      }
-    });
+      // Vérifier si l'app a été démarrée à partir d'un lien profond
+      links.getInitialLinkString().then((link) {
+        if (link != null && isSignInWithEmailLink(link)) {
+          onLinkReceived(link);
+        }
+      }).catchError((Object e) {
+        debugPrint('AUTH_LOG: Initial deep link ignored: $e');
+      });
+    } catch (e) {
+      debugPrint('AUTH_LOG: AppLinks unavailable on this platform: $e');
+    }
   }
 
   // ---------------------------------------------------------------------------

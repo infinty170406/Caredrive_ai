@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// DataSource d'authentification — 100% Firebase Auth.
@@ -11,14 +12,21 @@ abstract class AuthRemoteDataSource {
 }
 
 class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
-  final FirebaseAuth _firebaseAuth;
+  final FirebaseAuth? _firebaseAuth;
 
-  AuthRemoteDataSourceImpl(this._firebaseAuth);
+  AuthRemoteDataSourceImpl([this._firebaseAuth]);
+
+  FirebaseAuth? get _effectiveAuth =>
+      _firebaseAuth ?? (Firebase.apps.isNotEmpty ? FirebaseAuth.instance : null);
 
   @override
   Future<UserCredential> signInWithEmailAndPassword(String email, String password) async {
+    final auth = _effectiveAuth;
+    if (auth == null) {
+      throw Exception('Firebase Auth non initialisé sur cette plateforme.');
+    }
     try {
-      return await _firebaseAuth.signInWithEmailAndPassword(
+      return await auth.signInWithEmailAndPassword(
         email: email,
         password: password,
       );
@@ -29,14 +37,16 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
 
   @override
   Future<void> signOut() async {
-    await _firebaseAuth.signOut();
+    final auth = _effectiveAuth;
+    if (auth == null) return;
+    await auth.signOut();
   }
 
   @override
-  User? get currentUser => _firebaseAuth.currentUser;
+  User? get currentUser => _effectiveAuth?.currentUser;
 }
 
-/// Provider Firebase Auth DataSource
+/// Provider Firebase Auth DataSource (paresseux et sûr si Firebase n'est pas initialisé)
 final authRemoteDataSourceProvider = Provider<AuthRemoteDataSource>((ref) {
-  return AuthRemoteDataSourceImpl(FirebaseAuth.instance);
+  return AuthRemoteDataSourceImpl();
 });
