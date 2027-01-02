@@ -7,9 +7,11 @@ import '../../domain/entities/admin_test_report.dart';
 enum AdminReportFilter {
   all,
   unread,
+  alerts,
+  aptes,
+  conditionnels,
   visionScreening,
   visualFatigue,
-  alerts,
 }
 
 final adminReportServiceProvider = Provider<AdminReportService>((ref) {

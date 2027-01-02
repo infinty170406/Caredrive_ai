@@ -99,6 +99,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ref.read(testSessionProvider.notifier).resetSession();
         ref.read(userProfileProvider.notifier).setProfile(loadedProfile);
 
+        if (loadedProfile.isAdmin) {
+          context.go('/admin');
+          return;
+        }
+
         // Auto-register a DriverCandidate from the user profile so
         // attestations/certificates screens find a default candidate.
         final names = loadedProfile.name.split(RegExp(r'\s+'));
@@ -124,7 +129,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             email: email,
           ),
         );
-        context.go(loadedProfile.isAdmin ? '/admin' : '/dashboard');
+        context.go('/dashboard');
       }
     } catch (e) {
       if (mounted) {
@@ -165,6 +170,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ref.read(testSessionProvider.notifier).resetSession();
           ref.read(userProfileProvider.notifier).setProfile(loadedProfile);
 
+          if (loadedProfile.isAdmin) {
+            context.go('/admin');
+            return;
+          }
+
           final names = loadedProfile.name.split(RegExp(r'\s+'));
           final firstName = names.isNotEmpty ? names.first : '';
           final lastName = names.length > 1 ? names.sublist(1).join(' ') : '';
@@ -188,7 +198,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               email: email,
             ),
           );
-          context.go(loadedProfile.isAdmin ? '/admin' : '/dashboard');
+          context.go('/dashboard');
         }
       } else {
         setState(() {

@@ -66,7 +66,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (!isLoggedIn && !isPublicRoute) {
         return '/onboarding';
       }
-      if (path == '/admin' && !(userProfileState.profile?.isAdmin ?? false)) {
+
+      final isAdmin = userProfileState.profile?.isAdmin ?? false;
+      final isAdminAllowedRoute = path == '/admin' ||
+          path == '/audit-logs' ||
+          path == '/sync-status' ||
+          path == '/login' ||
+          path == '/splash';
+
+      // L'administrateur reste strictement dans son interface de supervision (visualisation seule)
+      if (isAdmin && !isAdminAllowedRoute) {
+        return '/admin';
+      }
+
+      if (path == '/admin' && !isAdmin) {
         return '/dashboard';
       }
       return null;

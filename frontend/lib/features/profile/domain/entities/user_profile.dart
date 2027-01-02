@@ -28,6 +28,30 @@ class UserProfile {
 
   bool get isAdmin => AdminConfig.isAdminAccount(email: email, role: role);
 
+  UserProfile copyWith({
+    String? name,
+    int? age,
+    DateTime? birthDate,
+    Gender? gender,
+    Profession? profession,
+    String? photoUrl,
+    String? phone,
+    String? email,
+    String? role,
+  }) {
+    return UserProfile(
+      name: name ?? this.name,
+      age: age ?? _ageOverride,
+      birthDate: birthDate ?? this.birthDate,
+      gender: gender ?? this.gender,
+      profession: profession ?? this.profession,
+      photoUrl: photoUrl ?? this.photoUrl,
+      phone: phone ?? this.phone,
+      email: email ?? this.email,
+      role: role ?? this.role,
+    );
+  }
+
   int get age {
     if (birthDate != null) {
       final now = DateTime.now();
