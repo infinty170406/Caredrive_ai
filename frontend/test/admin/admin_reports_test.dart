@@ -1,4 +1,5 @@
 import 'package:caredrive_ai/core/config/admin_config.dart';
+import 'package:caredrive_ai/core/services/firestore_rest_client.dart';
 import 'package:caredrive_ai/features/admin/data/services/admin_report_service.dart';
 import 'package:caredrive_ai/features/admin/domain/entities/admin_test_report.dart';
 import 'package:caredrive_ai/features/admin/presentation/providers/admin_reports_provider.dart';
@@ -43,6 +44,36 @@ void main() {
       final roundTrip = UserProfile.fromJson(promotedAdmin.toJson());
       expect(roundTrip.role, 'admin');
       expect(roundTrip.isAdmin, isTrue);
+    });
+
+    test('FirestoreRestClient decodes Firestore REST user doc with ADMIN role', () {
+      final rawDoc = {
+        'name':
+            'projects/caredrive-ia/databases/(default)/documents/users/jhvduIKDeIdCJ3HQrTPEOtk4Y8t1',
+        'fields': {
+          'uid': {'stringValue': 'jhvduIKDeIdCJ3HQrTPEOtk4Y8t1'},
+          'displayName': {'stringValue': 'Béatrice Ange'},
+          'email': {'stringValue': 'beatriceange589@gmail.com'},
+          'role': {'stringValue': 'ADMIN'},
+          'age': {'integerValue': '28'},
+          'isRead': {'booleanValue': false},
+        },
+      };
+
+      final decoded = FirestoreRestClient.decodeDocument(rawDoc);
+      expect(decoded, isNotNull);
+      expect(decoded!['_docId'], 'jhvduIKDeIdCJ3HQrTPEOtk4Y8t1');
+      expect(decoded['displayName'], 'Béatrice Ange');
+      expect(decoded['role'], 'ADMIN');
+      expect(decoded['age'], 28);
+      expect(decoded['isRead'], isFalse);
+      expect(
+        AdminConfig.isAdminAccount(
+          email: decoded['email'] as String?,
+          role: decoded['role'] as String?,
+        ),
+        isTrue,
+      );
     });
   });
 

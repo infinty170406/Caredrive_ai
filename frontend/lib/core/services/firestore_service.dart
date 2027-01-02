@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../config/admin_config.dart';
+import 'firestore_rest_client.dart';
 import '../../features/profile/domain/entities/user_profile.dart';
 import '../../features/vision_test/domain/entities/driver_candidate.dart';
 import '../../features/vision_test/domain/entities/test_entities.dart';
@@ -41,23 +42,59 @@ class FirestoreService {
     return 'guest_user';
   }
 
-  /// Recherche un document utilisateur existant par son e-mail dans Firestore
-  static Future<String?> findUidByEmail(String email) async {
-    if (email.isEmpty || Firebase.apps.isEmpty) return null;
-    try {
-      final snap = await FirebaseFirestore.instance
-          .collection('users')
-          .where('email', isEqualTo: email.toLowerCase().trim())
-          .limit(1)
-          .get();
+  /// Recherche tous les documents `users` correspondant à un e-mail,
+  /// via le SDK Firebase natif ou le client REST (Linux Desktop).
+  static Future<List<Map<String, dynamic>>> _findAllUserDocsByEmail(
+    String email,
+  ) async {
+    final cleanEmail = email.toLowerCase().trim();
+    if (cleanEmail.isEmpty) return const [];
 
-      if (snap.docs.isNotEmpty) {
-        return snap.docs.first.id;
+    if (Firebase.apps.isNotEmpty) {
+      try {
+        final snap = await FirebaseFirestore.instance
+            .collection('users')
+            .where('email', isEqualTo: cleanEmail)
+            .get()
+            .timeout(const Duration(seconds: 4));
+        return snap.docs
+            .map((d) => <String, dynamic>{...d.data(), '_docId': d.id})
+            .toList();
+      } catch (e) {
+        debugPrint('FIRESTORE_LOG: Erreur recherche users par email (SDK): $e');
       }
-    } catch (e) {
-      debugPrint('FIRESTORE_LOG: Erreur recherche UID par email: $e');
+    }
+
+    // Fallback REST API (Linux Desktop ou plateforme sans SDK natif)
+    return FirestoreRestClient().queryUsersByEmail(cleanEmail);
+  }
+
+  static String? _extractRoleStatic(Map<String, dynamic>? data) {
+    if (data == null) return null;
+    if (data['isAdmin'] == true || data['is_admin'] == true) {
+      return 'ROLE_ADMIN';
+    }
+    final raw = (data['role'] ?? data['Role'])?.toString().trim();
+    if (raw != null && raw.isNotEmpty) {
+      return raw;
     }
     return null;
+  }
+
+  /// Recherche un document utilisateur existant par son e-mail dans Firestore
+  /// (donne priorité au document possédant le rôle ADMIN s'il existe des doublons).
+  static Future<String?> findUidByEmail(String email) async {
+    final docs = await _findAllUserDocsByEmail(email);
+    if (docs.isEmpty) return null;
+
+    for (final d in docs) {
+      final role = _extractRoleStatic(d);
+      if (AdminConfig.isAdminAccount(role: role)) {
+        final id = d['_docId']?.toString();
+        if (id != null && id.isNotEmpty) return id;
+      }
+    }
+    return docs.first['_docId']?.toString();
   }
 
   /// Crée ou met à jour le document profil utilisateur dans la collection `users`
@@ -128,49 +165,46 @@ class FirestoreService {
     }
   }
 
-  /// Récupère les données du document utilisateur depuis Firestore
+  /// Récupère les données du document utilisateur depuis Firestore (SDK ou REST Linux)
   Future<Map<String, dynamic>?> getUserProfile(String uid) async {
-    if (!isAvailable) return null;
-    try {
-      final docSnap = await _db.collection('users').doc(uid).get();
-      if (docSnap.exists) {
-        return docSnap.data();
+    if (uid.isEmpty || uid == 'guest_user') return null;
+    if (isAvailable) {
+      try {
+        final docSnap = await _db
+            .collection('users')
+            .doc(uid)
+            .get()
+            .timeout(const Duration(seconds: 4));
+        if (docSnap.exists) {
+          return docSnap.data();
+        }
+      } catch (e) {
+        debugPrint('FIRESTORE_LOG: Erreur lors de la récupération du profil `users/$uid`: $e');
       }
-    } catch (e) {
-      debugPrint('FIRESTORE_LOG: Erreur lors de la récupération du profil `users/$uid`: $e');
+      return null;
     }
-    return null;
+    return FirestoreRestClient().getDocument('users', uid);
   }
 
-  String? _extractRoleFromData(Map<String, dynamic>? data) {
-    if (data == null) return null;
-    if (data['isAdmin'] == true || data['is_admin'] == true) {
-      return 'ROLE_ADMIN';
-    }
-    final raw = (data['role'] ?? data['Role'])?.toString().trim();
-    if (raw != null && raw.isNotEmpty) {
-      return raw;
-    }
-    return null;
-  }
+  String? _extractRoleFromData(Map<String, dynamic>? data) =>
+      _extractRoleStatic(data);
 
-  /// Lit le rôle à jour directement depuis Firebase Firestore (par UID et par e-mail)
-  /// afin qu'un changement de rôle effectué dans la console Firebase soit pris en compte
-  /// immédiatement sans avoir besoin de recréer le compte.
+  /// Lit le rôle à jour directement depuis Firebase Firestore (par UID et par e-mail,
+  /// sur SDK natif ET via REST sur Linux Desktop) afin qu'un changement de rôle
+  /// effectué dans la console Firebase soit pris en compte immédiatement.
   Future<String?> fetchLiveUserRole({String? uid, String? email}) async {
-    if (!isAvailable) return null;
     try {
       String? fallbackRole;
       String? targetUid = (uid != null && uid.isNotEmpty && uid != 'guest_user')
           ? uid
           : null;
-      if (targetUid == null && _auth.currentUser != null) {
+      if (targetUid == null && isAvailable && _auth.currentUser != null) {
         targetUid = _auth.currentUser!.uid;
       }
 
       if (targetUid != null) {
         final data = await getUserProfile(targetUid)
-            .timeout(const Duration(seconds: 3), onTimeout: () => null);
+            .timeout(const Duration(seconds: 4), onTimeout: () => null);
         final role = _extractRoleFromData(data);
         if (role != null) {
           if (AdminConfig.isAdminAccount(role: role)) {
@@ -180,14 +214,16 @@ class FirestoreService {
         }
       }
 
-      final cleanEmail = (email ?? _auth.currentUser?.email ?? '').trim().toLowerCase();
+      final cleanEmail = (email ??
+              (isAvailable ? _auth.currentUser?.email : null) ??
+              '')
+          .trim()
+          .toLowerCase();
       if (cleanEmail.isNotEmpty) {
-        final foundUid = await findUidByEmail(cleanEmail)
-            .timeout(const Duration(seconds: 3), onTimeout: () => null);
-        if (foundUid != null && foundUid.isNotEmpty && foundUid != targetUid) {
-          final data = await getUserProfile(foundUid)
-              .timeout(const Duration(seconds: 3), onTimeout: () => null);
-          final role = _extractRoleFromData(data);
+        final matchingDocs = await _findAllUserDocsByEmail(cleanEmail)
+            .timeout(const Duration(seconds: 4), onTimeout: () => const []);
+        for (final docData in matchingDocs) {
+          final role = _extractRoleFromData(docData);
           if (role != null) {
             if (AdminConfig.isAdminAccount(role: role)) {
               return 'ROLE_ADMIN';
@@ -195,11 +231,12 @@ class FirestoreService {
             fallbackRole ??= role;
           }
         }
+
         // Vérifier également un éventuel document indexé par hashEmail
         final hashed = hashEmail(cleanEmail);
-        if (hashed != targetUid && hashed != foundUid) {
+        if (hashed != targetUid) {
           final data = await getUserProfile(hashed)
-              .timeout(const Duration(seconds: 3), onTimeout: () => null);
+              .timeout(const Duration(seconds: 4), onTimeout: () => null);
           final role = _extractRoleFromData(data);
           if (role != null && AdminConfig.isAdminAccount(role: role)) {
             return 'ROLE_ADMIN';
@@ -213,7 +250,8 @@ class FirestoreService {
     return null;
   }
 
-  /// Charge le profil utilisateur depuis Firestore, ou en crée un nouveau si inexistant
+  /// Charge le profil utilisateur depuis Firestore (SDK ou REST Linux),
+  /// ou en crée un nouveau si inexistant.
   Future<UserProfile> loadOrCreateUserProfile({
     required String uid,
     required String email,
@@ -223,44 +261,83 @@ class FirestoreService {
   }) async {
     final cleanEmail = email.toLowerCase().trim();
 
-    // 1. Chercher si un document existe déjà avec cet e-mail ou cet UID
-    final existingUid = await findUidByEmail(cleanEmail);
-    final effectiveUid = (existingUid != null && existingUid.isNotEmpty)
-        ? existingUid
-        : (uid != 'guest_user' && uid.isNotEmpty ? uid : hashEmail(cleanEmail));
+    // 1. Chercher TOUS les documents existants pour cet e-mail (en priorisant ADMIN)
+    final matchingDocs = await _findAllUserDocsByEmail(cleanEmail);
+    Map<String, dynamic>? bestDoc;
+    bool foundAdminDoc = false;
 
-    // 2. Charger le document Firestore (et vérifier aussi l'UID Auth direct si différent)
-    var data = await getUserProfile(effectiveUid);
-    Map<String, dynamic>? authUidData;
-    if (uid.isNotEmpty && uid != 'guest_user' && uid != effectiveUid) {
-      authUidData = await getUserProfile(uid);
-      data ??= authUidData;
+    for (final doc in matchingDocs) {
+      final r = _extractRoleFromData(doc);
+      if (AdminConfig.isAdminAccount(role: r)) {
+        bestDoc = doc;
+        foundAdminDoc = true;
+        break;
+      }
+      bestDoc ??= doc;
     }
 
-    if (data != null && data.isNotEmpty) {
-      final name = data['name'] as String? ?? data['displayName'] as String? ?? fallbackName ?? cleanEmail.split('@').first;
-      final age = data['age'] as int? ?? 30;
-      final birthStr = data['birth_date'] as String? ?? data['birthDate'] as String?;
-      final parsedBirthDate = birthStr != null ? DateTime.tryParse(birthStr) : null;
-      final genderStr = data['gender'] as String?;
-      final professionStr = data['profession'] as String?;
-      final photoUrl = data['photo_url'] as String? ?? data['photoUrl'] as String? ?? fallbackPhotoUrl;
-      final storedRole = _extractRoleFromData(data);
+    // 2. Vérifier aussi l'UID Auth direct si différent
+    Map<String, dynamic>? authUidData;
+    if (uid.isNotEmpty && uid != 'guest_user') {
+      final bestDocId = bestDoc?['_docId']?.toString();
+      if (bestDocId != uid) {
+        authUidData = await getUserProfile(uid);
+        if (authUidData != null) {
+          if (AdminConfig.isAdminAccount(role: _extractRoleFromData(authUidData))) {
+            foundAdminDoc = true;
+            bestDoc ??= authUidData;
+          } else {
+            bestDoc ??= authUidData;
+          }
+        }
+      }
+    }
+
+    final effectiveUid = bestDoc?['_docId']?.toString() ??
+        (uid != 'guest_user' && uid.isNotEmpty ? uid : hashEmail(cleanEmail));
+
+    if (bestDoc != null && bestDoc.isNotEmpty) {
+      final name = bestDoc['name'] as String? ??
+          bestDoc['displayName'] as String? ??
+          fallbackName ??
+          cleanEmail.split('@').first;
+      final age = (bestDoc['age'] is int)
+          ? bestDoc['age'] as int
+          : int.tryParse(bestDoc['age']?.toString() ?? '') ?? 30;
+      final birthStr =
+          bestDoc['birth_date'] as String? ?? bestDoc['birthDate'] as String?;
+      final parsedBirthDate =
+          birthStr != null ? DateTime.tryParse(birthStr) : null;
+      final genderStr = bestDoc['gender'] as String?;
+      final professionStr = bestDoc['profession'] as String?;
+      final photoUrl = bestDoc['photo_url'] as String? ??
+          bestDoc['photoUrl'] as String? ??
+          fallbackPhotoUrl;
+      final storedRole = _extractRoleFromData(bestDoc);
       final authStoredRole = _extractRoleFromData(authUidData);
-      final isAdmin = AdminConfig.isAdminAccount(email: cleanEmail, role: storedRole) ||
+      final isAdmin = foundAdminDoc ||
+          AdminConfig.isAdminAccount(email: cleanEmail, role: storedRole) ||
           AdminConfig.isAdminAccount(role: authStoredRole);
       final resolvedRole = isAdmin
           ? 'ROLE_ADMIN'
           : (storedRole ?? authStoredRole ?? 'ROLE_PATIENT');
 
-      debugPrint('FIRESTORE_LOG: Profil extrait de `users/$effectiveUid` pour $cleanEmail ($name, role=$resolvedRole)');
+      debugPrint(
+        'FIRESTORE_LOG: Profil extrait de `users/$effectiveUid` pour $cleanEmail ($name, role=$resolvedRole)',
+      );
 
       return UserProfile(
         name: name,
         age: age,
         birthDate: parsedBirthDate,
-        gender: Gender.values.firstWhere((g) => g.name == genderStr, orElse: () => Gender.homme),
-        profession: Profession.values.firstWhere((p) => p.name == professionStr, orElse: () => Profession.taxi),
+        gender: Gender.values.firstWhere(
+          (g) => g.name == genderStr,
+          orElse: () => Gender.homme,
+        ),
+        profession: Profession.values.firstWhere(
+          (p) => p.name == professionStr,
+          orElse: () => Profession.taxi,
+        ),
         photoUrl: photoUrl,
         email: cleanEmail,
         role: resolvedRole,

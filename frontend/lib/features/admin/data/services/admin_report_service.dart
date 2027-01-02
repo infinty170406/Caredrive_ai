@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/config/admin_config.dart';
 import '../../../../core/services/emailjs_service.dart';
+import '../../../../core/services/firestore_rest_client.dart';
 import '../../domain/entities/admin_test_report.dart';
 
 /// Service de transmission et réception des rapports d'examen pour l'Administrateur.
@@ -81,7 +82,7 @@ class AdminReportService {
   }
 
   /// Récupère l'adresse e-mail configurée pour recevoir les rapports Admin
-  /// (Firestore `app_config/admin` en priorité, sinon SharedPreferences / défaut).
+  /// (Firestore `app_config/admin` en priorité — SDK natif ou REST Linux, sinon SharedPreferences).
   Future<String> getAdminNotificationEmail() async {
     if (_isFirestoreReady) {
       try {
@@ -97,6 +98,16 @@ class AdminReportService {
         }
       } catch (e) {
         debugPrint('[AdminReportService] Lecture config e-mail Firestore ignorée: $e');
+      }
+    } else {
+      final restDoc = await FirestoreRestClient().getDocument(
+        _configCollection,
+        _adminConfigDoc,
+      );
+      final remoteEmail = (restDoc?['notificationEmail'] as String?)?.trim();
+      if (remoteEmail != null && remoteEmail.isNotEmpty) {
+        await AdminConfig.setNotificationEmail(remoteEmail);
+        return remoteEmail;
       }
     }
     return AdminConfig.getNotificationEmail();
@@ -119,6 +130,15 @@ class AdminReportService {
       } catch (e) {
         debugPrint('[AdminReportService] Sauvegarde config e-mail Firestore ignorée: $e');
       }
+    } else {
+      await FirestoreRestClient().setDocument(
+        _configCollection,
+        _adminConfigDoc,
+        {
+          'notificationEmail': clean,
+          'updatedAt': DateTime.now().toUtc(),
+        },
+      );
     }
   }
 
@@ -170,6 +190,14 @@ class AdminReportService {
       } catch (e) {
         debugPrint('[AdminReportService] Erreur écriture Firestore admin_reports: $e');
       }
+    } else {
+      final payload = finalReport.toJson();
+      payload['serverCreatedAt'] = DateTime.now().toUtc();
+      await FirestoreRestClient().setDocument(
+        _collectionName,
+        finalReport.id,
+        payload,
+      );
     }
 
     return finalReport;
@@ -217,6 +245,12 @@ class AdminReportService {
       } catch (e) {
         debugPrint('[AdminReportService] Erreur markAsRead Firestore: $e');
       }
+    } else {
+      await FirestoreRestClient().setDocument(
+        _collectionName,
+        reportId,
+        {'isRead': true},
+      );
     }
   }
 
@@ -246,13 +280,58 @@ class AdminReportService {
     }
   }
 
+  Future<List<AdminTestReport>> _fetchAndMergeViaRest() async {
+    final remoteDocs = await FirestoreRestClient().listCollection(
+      _collectionName,
+      pageSize: 200,
+    );
+    final localReports = await loadLocalReports();
+    if (remoteDocs.isEmpty) return localReports;
+
+    final remoteReports = <AdminTestReport>[];
+    for (final raw in remoteDocs) {
+      try {
+        final docId = raw['_docId']?.toString() ?? raw['id']?.toString() ?? '';
+        remoteReports.add(AdminTestReport.fromJson({...raw, 'id': docId}));
+      } catch (_) {}
+    }
+
+    final merged = <String, AdminTestReport>{
+      for (final r in localReports) r.id: r,
+      for (final r in remoteReports) r.id: r,
+    };
+    final list = merged.values.toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    await _saveLocalReports(list);
+    return list;
+  }
+
   /// Flux temps réel de tous les rapports reçus par l'administrateur.
   Stream<List<AdminTestReport>> watchReports() async* {
     final initialLocal = await loadLocalReports();
     yield initialLocal;
 
     if (!_isFirestoreReady) {
-      yield* _localUpdatesController.stream;
+      // Sur Linux Desktop (sans SDK natif Firebase), synchroniser via REST
+      // immédiatement puis régulièrement toutes les 12 secondes.
+      final firstMerged = await _fetchAndMergeViaRest();
+      yield firstMerged;
+
+      final controller = StreamController<List<AdminTestReport>>();
+      final localSub = _localUpdatesController.stream.listen((list) {
+        if (!controller.isClosed) controller.add(list);
+      });
+      final timer = Timer.periodic(const Duration(seconds: 12), (_) async {
+        final refreshed = await _fetchAndMergeViaRest();
+        if (!controller.isClosed) controller.add(refreshed);
+      });
+
+      controller.onCancel = () {
+        timer.cancel();
+        localSub.cancel();
+      };
+
+      yield* controller.stream;
       return;
     }
 
