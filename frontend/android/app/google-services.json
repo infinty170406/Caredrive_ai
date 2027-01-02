@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "230571514642",
+    "project_id": "caredrive-ia",
+    "storage_bucket": "caredrive-ia.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:230571514642:android:6e29cd6bce4c6ff05cf1cb",
+        "android_client_info": {
+          "package_name": "com.example.caredrive_ai"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "230571514642-iv04ufou87h4pt5tnld78c7vfc3a4npi.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDta9BhAgSrFbPd5ZH2Uy0y0EI-qwMO6oI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "230571514642-iv04ufou87h4pt5tnld78c7vfc3a4npi.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
