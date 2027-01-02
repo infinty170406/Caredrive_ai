@@ -18,6 +18,7 @@ import '../../domain/entities/test_entities.dart';
 import '../../domain/services/scoring_engine.dart';
 import '../providers/screening_verdict_provider.dart';
 import '../providers/test_session_provider.dart';
+import '../services/pdf_direct_download_service.dart';
 import '../providers/test_history_provider.dart';
 import '../providers/fatigue_provider.dart';
 import '../../../profile/domain/entities/user_profile.dart';
@@ -288,7 +289,10 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
 
   Future<void> _exportPdf() async {
     if (!mounted) return;
-    context.push('/certificat-pdf');
+    await PdfDirectDownloadService.downloadReport(
+      context: context,
+      ref: ref,
+    );
   }
 
   @override

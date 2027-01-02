@@ -8,6 +8,7 @@ import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 import '../../../../core/widgets/interactive_app_tutorial_overlay.dart';
 import '../providers/screening_verdict_provider.dart';
 import '../providers/test_session_provider.dart';
+import '../services/pdf_direct_download_service.dart';
 import '../providers/fatigue_provider.dart';
 import '../../domain/entities/driver_candidate.dart';
 import '../../domain/entities/test_entities.dart';
@@ -448,36 +449,22 @@ class _MedicalCertificateScreenState
         ),
         const SizedBox(height: 20),
 
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                label: const Text('Voir le certificat'),
-                icon: const Icon(Icons.visibility_rounded),
-                onPressed: () => context.push('/certificat-pdf'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  foregroundColor: AppColors.primaryNavy,
-                  side: const BorderSide(color: AppColors.primaryNavy),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            label: const Text('Télécharger le certificat PDF'),
+            icon: const Icon(Icons.download_rounded),
+            onPressed: () => PdfDirectDownloadService.downloadReport(
+              context: context,
+              ref: ref,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: ElevatedButton.icon(
-                label: const Text('Exporter le PDF'),
-                icon: const Icon(Icons.picture_as_pdf_rounded),
-                onPressed: () => context.push('/certificat-pdf'),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  backgroundColor: AppColors.primaryNavy,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
+            style: ElevatedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              backgroundColor: AppColors.primaryNavy,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
-          ],
+          ),
         ),
       ],
     );
@@ -641,36 +628,22 @@ class _MedicalCertificateScreenState
         ),
         const SizedBox(height: 20),
 
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                label: const Text('Voir le rapport'),
-                icon: const Icon(Icons.visibility_rounded),
-                onPressed: () => context.push('/certificat-pdf'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  foregroundColor: AppColors.secondary,
-                  side: const BorderSide(color: AppColors.secondary),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            label: const Text('Télécharger le rapport PDF'),
+            icon: const Icon(Icons.download_rounded),
+            onPressed: () => PdfDirectDownloadService.downloadReport(
+              context: context,
+              ref: ref,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: ElevatedButton.icon(
-                label: const Text('Exporter le PDF'),
-                icon: const Icon(Icons.picture_as_pdf_rounded),
-                onPressed: () => context.push('/certificat-pdf'),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  backgroundColor: AppColors.secondary,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
+            style: ElevatedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              backgroundColor: AppColors.secondary,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
-          ],
+          ),
         ),
       ],
     );

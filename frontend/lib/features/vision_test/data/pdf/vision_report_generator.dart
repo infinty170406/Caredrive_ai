@@ -680,18 +680,35 @@ class VisionReportGenerator {
   }
 
   /// Écrit réellement le fichier PDF sur le stockage de l'appareil (sans double génération).
+  /// Si [preferDownloadsDir] est vrai, privilégie le dossier Téléchargements (Downloads)
+  /// sur Desktop (Windows / Linux / macOS) avec repli sur Documents.
   Future<File> saveToFile(
     Uint8List bytes, {
     String? customFileName,
     TestSession? session,
+    bool preferDownloadsDir = false,
   }) async {
     final fileName = customFileName ??
         (session != null
             ? generateSecureFileName(session)
             : 'caredrive_certificat_${DateTime.now().millisecondsSinceEpoch}.pdf');
 
-    final dir = await getApplicationDocumentsDirectory();
-    final file = File('${dir.path}/$fileName');
+    Directory? targetDir;
+    if (preferDownloadsDir) {
+      try {
+        targetDir = await getDownloadsDirectory();
+      } catch (_) {
+        targetDir = null;
+      }
+    }
+    targetDir ??= await getApplicationDocumentsDirectory();
+
+    if (!targetDir.existsSync()) {
+      await targetDir.create(recursive: true);
+    }
+
+    final sep = Platform.pathSeparator;
+    final file = File('${targetDir.path}$sep$fileName');
     await file.writeAsBytes(bytes, flush: true);
 
     // Vérification de la réouverture après écriture

@@ -17,6 +17,7 @@ import '../../../../core/ai/gemini_screening_service.dart';
 import '../../data/pdf/vision_report_generator.dart';
 import '../../domain/entities/test_entities.dart';
 import '../providers/fatigue_provider.dart';
+import '../services/pdf_direct_download_service.dart';
 import 'package:caredrive_ai/features/vision_test/domain/services/fatigue_calculator_service.dart';
 
 class ReadingSpeedTestScreen extends ConsumerStatefulWidget {
@@ -1230,13 +1231,15 @@ ${_aiAnalysis!.recommendations}
         // 4. Action Buttons
         CaredriveButton(
           label: AppLocalizations.of(context)!.consulterLattestationDeFatigue,
-          icon: Icons.article_rounded,
+          icon: Icons.download_rounded,
           onPressed: () {
-            context.push('/certificat-pdf', extra: {
-              'reportType': ReportType.visualFatigue,
-              'visualFatigueResult': _finalResult,
-              'aiAnalysis': _aiAnalysis?.fullText,
-            });
+            PdfDirectDownloadService.downloadReport(
+              context: context,
+              ref: ref,
+              reportType: ReportType.visualFatigue,
+              visualFatigueResult: _finalResult,
+              aiAnalysis: _aiAnalysis?.fullText,
+            );
           },
         ),
         const SizedBox(height: 12),
