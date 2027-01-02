@@ -35,8 +35,8 @@ jobs:
       - name: Generate localizations
         run: flutter gen-l10n
 
-      - name: Run Flutter desktop & vision tests
-        run: flutter test test/desktop/ test/vision_test/
+      - name: Run Flutter admin, desktop & vision tests
+        run: flutter test test/admin/ test/desktop/ test/vision_test/
 
       - name: Build Windows Release (.exe)
         shell: pwsh

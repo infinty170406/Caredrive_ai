@@ -114,5 +114,92 @@ class EmailJsService {
       error: lastError,
     );
   }
+
+  /// Envoie une notification de rapport d'examen terminé à l'adresse e-mail Administrateur.
+  Future<EmailSendResult> sendAdminReportEmail({
+    required String adminEmail,
+    required String candidateName,
+    required String reportTitle,
+    required String verdictStatus,
+    required String summaryMessage,
+  }) async {
+    final cleanAdminEmail = adminEmail.trim();
+    if (cleanAdminEmail.isEmpty || !cleanAdminEmail.contains('@')) {
+      return const EmailSendResult(
+        success: false,
+        isRealEmailSent: false,
+        error: 'Adresse e-mail administrateur invalide.',
+      );
+    }
+
+    debugPrint(
+      'ADMIN_LOG: [EmailJS] Envoi du rapport "$reportTitle" ($candidateName) à $cleanAdminEmail...',
+    );
+
+    final url = Uri.parse('https://api.emailjs.com/api/v1.0/email/send');
+    final candidateTemplateIds = [
+      templateId,
+      '1l4ralj',
+      'template_1l4ralj',
+      if (templateId != 'template_1l458yd') 'template_1l458yd',
+    ];
+
+    String? lastError;
+
+    for (final currentTplId in candidateTemplateIds) {
+      final payload = {
+        'service_id': serviceId,
+        'template_id': currentTplId,
+        'user_id': publicKey,
+        'template_params': {
+          'email': cleanAdminEmail,
+          'to_email': cleanAdminEmail,
+          'user_email': cleanAdminEmail,
+          'recipient_email': cleanAdminEmail,
+          'to_name': 'Administrateur CareDrive IA',
+          'user_name': candidateName,
+          'name': candidateName,
+          'passcode': verdictStatus,
+          'otp_code': verdictStatus,
+          'code': verdictStatus,
+          'time': reportTitle,
+          'subject': 'CareDrive IA — Nouveau rapport : $candidateName ($verdictStatus)',
+          'message': summaryMessage,
+        },
+      };
+
+      try {
+        final httpClient = HttpClient();
+        final request = await httpClient.postUrl(url);
+        request.headers.set('content-type', 'application/json');
+        request.headers.set('accept', 'application/json');
+        request.headers.set('origin', 'http://localhost');
+        request.add(utf8.encode(jsonEncode(payload)));
+
+        final response = await request.close();
+        final responseBody = await response.transform(utf8.decoder).join();
+
+        if (response.statusCode == 200 || response.statusCode == 201) {
+          debugPrint(
+            'ADMIN_LOG: [EmailJS] Rapport envoyé avec succès à $cleanAdminEmail',
+          );
+          return const EmailSendResult(success: true, isRealEmailSent: true);
+        } else {
+          lastError = 'HTTP ${response.statusCode}: $responseBody';
+          if (!responseBody.contains('not found')) break;
+        }
+      } catch (e) {
+        lastError = e.toString();
+        debugPrint('ADMIN_LOG: [EmailJS Error] $e');
+        break;
+      }
+    }
+
+    return EmailSendResult(
+      success: false,
+      isRealEmailSent: false,
+      error: lastError,
+    );
+  }
 }
 

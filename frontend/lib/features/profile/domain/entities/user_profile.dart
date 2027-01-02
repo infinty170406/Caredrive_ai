@@ -1,3 +1,5 @@
+import '../../../../core/config/admin_config.dart';
+
 enum Gender { homme, femme }
 enum Profession { taxi, chauffeurBus, camion, mototaxi }
 
@@ -10,6 +12,7 @@ class UserProfile {
   final String? photoUrl;
   final String? phone;
   final String? email;
+  final String role;
 
   const UserProfile({
     required this.name,
@@ -20,7 +23,10 @@ class UserProfile {
     this.photoUrl,
     this.phone,
     this.email,
+    this.role = 'ROLE_PATIENT',
   }) : _ageOverride = age;
+
+  bool get isAdmin => AdminConfig.isAdminAccount(email: email, role: role);
 
   int get age {
     if (birthDate != null) {
@@ -54,6 +60,7 @@ class UserProfile {
         'photo_url': photoUrl,
         'phone': phone,
         'email': email,
+        'role': role,
       };
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
@@ -62,6 +69,12 @@ class UserProfile {
     if (birthStr != null && birthStr.isNotEmpty) {
       parsedDate = DateTime.tryParse(birthStr);
     }
+
+    final email = json['email'] as String?;
+    final rawRole = json['role'] as String?;
+    final resolvedRole = (rawRole != null && rawRole.isNotEmpty)
+        ? rawRole
+        : (AdminConfig.isAdminAccount(email: email) ? 'ROLE_ADMIN' : 'ROLE_PATIENT');
 
     return UserProfile(
       name: json['name'] as String? ?? '',
@@ -77,7 +90,8 @@ class UserProfile {
       ),
       photoUrl: json['photo_url'] as String? ?? json['photoUrl'] as String?,
       phone: json['phone'] as String?,
-      email: json['email'] as String?,
+      email: email,
+      role: resolvedRole,
     );
   }
 }

@@ -119,9 +119,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   void _navigateToDashboard(UserProfile profile) {
     if (_didNavigate || !mounted) return;
     _didNavigate = true;
-    debugPrint('[CareDrive][Splash] Profile found, navigating to /dashboard');
+    final targetRoute = profile.isAdmin ? '/admin' : '/dashboard';
+    debugPrint('[CareDrive][Splash] Profile found, navigating to $targetRoute');
     unawaited(ref.read(testHistoryProvider.notifier).loadFromFirestore(email: profile.email));
-    context.go('/dashboard');
+    context.go(targetRoute);
   }
 
   void _navigateToOnboarding() {

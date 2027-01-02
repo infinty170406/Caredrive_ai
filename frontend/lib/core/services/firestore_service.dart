@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../config/admin_config.dart';
 import '../../features/profile/domain/entities/user_profile.dart';
 import '../../features/vision_test/domain/entities/driver_candidate.dart';
 import '../../features/vision_test/domain/entities/test_entities.dart';
@@ -161,8 +162,12 @@ class FirestoreService {
       final genderStr = data['gender'] as String?;
       final professionStr = data['profession'] as String?;
       final photoUrl = data['photo_url'] as String? ?? data['photoUrl'] as String? ?? fallbackPhotoUrl;
+      final storedRole = data['role'] as String?;
+      final resolvedRole = AdminConfig.isAdminAccount(email: cleanEmail, role: storedRole)
+          ? 'ROLE_ADMIN'
+          : (storedRole != null && storedRole.isNotEmpty ? storedRole : 'ROLE_PATIENT');
 
-      debugPrint('FIRESTORE_LOG: Profil extrait de `users/$effectiveUid` pour $cleanEmail ($name)');
+      debugPrint('FIRESTORE_LOG: Profil extrait de `users/$effectiveUid` pour $cleanEmail ($name, role=$resolvedRole)');
 
       return UserProfile(
         name: name,
@@ -172,11 +177,15 @@ class FirestoreService {
         profession: Profession.values.firstWhere((p) => p.name == professionStr, orElse: () => Profession.taxi),
         photoUrl: photoUrl,
         email: cleanEmail,
+        role: resolvedRole,
       );
     }
 
     // 3. Si aucun document n'existe, créer un nouveau profil par défaut dans Firestore
     final newName = fallbackName ?? cleanEmail.split('@').first;
+    final defaultRole = AdminConfig.isAdminAccount(email: cleanEmail)
+        ? 'ROLE_ADMIN'
+        : 'ROLE_PATIENT';
     final newProfile = UserProfile(
       name: newName,
       age: 30,
@@ -184,6 +193,7 @@ class FirestoreService {
       profession: Profession.taxi,
       email: cleanEmail,
       photoUrl: fallbackPhotoUrl,
+      role: defaultRole,
     );
 
     await saveOrUpdateUserProfile(
@@ -194,6 +204,7 @@ class FirestoreService {
       gender: newProfile.gender.name,
       profession: newProfile.profession.name,
       photoUrl: fallbackPhotoUrl,
+      role: defaultRole,
       authProvider: authProvider,
     );
 

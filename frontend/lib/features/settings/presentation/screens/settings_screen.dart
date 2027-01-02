@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
+import '../../../admin/presentation/providers/admin_reports_provider.dart';
 import '../../../profile/domain/entities/user_profile.dart';
 import '../../../profile/presentation/providers/profile_provider.dart';
 import '../../../vision_test/presentation/providers/screening_verdict_provider.dart';
@@ -42,6 +43,43 @@ class SettingsScreen extends ConsumerWidget {
             _sectionTitle(context, AppLocalizations.of(context)!.sectionCompte),
             _buildProfileCard(context, profile),
             if (profile != null) ...[
+              if (profile.isAdmin) ...[
+                const SizedBox(height: 8),
+                Builder(
+                  builder: (context) {
+                    final unread = ref.watch(adminUnreadReportsCountProvider);
+                    return _buildTile(
+                      context,
+                      icon: Icons.admin_panel_settings_rounded,
+                      iconColor: AppColors.primaryNavy,
+                      title: 'Espace Administrateur',
+                      subtitle: unread > 0
+                          ? '$unread nouveau(x) rapport(s) d\'examen reçu(s)'
+                          : 'Consulter les rapports des conducteurs en temps réel',
+                      trailing: unread > 0
+                          ? Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppColors.error,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                '$unread',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            )
+                          : const Icon(Icons.chevron_right,
+                              color: AppColors.primary),
+                      onTap: () => context.go('/admin'),
+                    );
+                  },
+                ),
+              ],
               const SizedBox(height: 8),
               _buildTile(
                 context,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:caredrive_ai/l10n/app_localizations.dart';
 import 'dart:math';
 import 'package:flutter/material.dart';
@@ -21,6 +22,8 @@ import '../providers/test_session_provider.dart';
 import '../services/pdf_direct_download_service.dart';
 import '../providers/test_history_provider.dart';
 import '../providers/fatigue_provider.dart';
+import '../../../admin/data/services/admin_report_service.dart';
+import '../../../admin/domain/entities/admin_test_report.dart';
 import '../../../profile/domain/entities/user_profile.dart';
 import '../../../profile/presentation/providers/profile_provider.dart';
 import '../../domain/entities/clinical_test_models.dart';
@@ -106,6 +109,16 @@ class _TestResultsScreenState extends ConsumerState<TestResultsScreen> {
         verdict: safeVerdict,
         userEmail: profile?.email,
       );
+
+      // Transmission automatique du rapport vers le Tableau de bord Admin + E-mail Admin
+      final adminReport = AdminTestReport.fromVisionScreening(
+        sessionId: _sessionId,
+        candidate: safeCandidate,
+        session: session,
+        verdict: safeVerdict,
+        candidateEmail: profile?.email ?? '',
+      );
+      unawaited(AdminReportService().submitReportAndNotifyAdmin(adminReport));
     } catch (e) {
       debugPrint('[TestResultsScreen] Erreur sauvegarde session Firestore: $e');
     }

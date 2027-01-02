@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/admin/presentation/screens/admin_dashboard_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/onboarding/presentation/screens/splash_screen.dart';
 import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
@@ -65,6 +66,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (!isLoggedIn && !isPublicRoute) {
         return '/onboarding';
       }
+      if (path == '/admin' && !(userProfileState.profile?.isAdmin ?? false)) {
+        return '/dashboard';
+      }
       return null;
     },
     routes: [
@@ -76,6 +80,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
       GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
       GoRoute(path: '/dashboard', builder: (_, __) => const DashboardScreen()),
+      GoRoute(path: '/admin', builder: (_, __) => const AdminDashboardScreen()),
       GoRoute(path: '/consentement', builder: (_, __) => const ConsentScreen()),
       GoRoute(path: '/enregistrement', builder: (_, __) => const DriverRegistrationScreen()),
       GoRoute(path: '/calibration-ecran', builder: (_, __) => const ScreenCalibrationScreen()),

@@ -14,9 +14,13 @@ import '../../../../core/services/text_comparison_service.dart';
 import '../../../../core/services/speech_service.dart';
 import '../../../../core/services/voice_alert.dart';
 import '../../../../core/ai/gemini_screening_service.dart';
+import '../../../admin/data/services/admin_report_service.dart';
+import '../../../admin/domain/entities/admin_test_report.dart';
+import '../../../profile/presentation/providers/profile_provider.dart';
 import '../../data/pdf/vision_report_generator.dart';
 import '../../domain/entities/test_entities.dart';
 import '../providers/fatigue_provider.dart';
+import '../providers/test_session_provider.dart';
 import '../services/pdf_direct_download_service.dart';
 import 'package:caredrive_ai/features/vision_test/domain/services/fatigue_calculator_service.dart';
 
@@ -342,6 +346,28 @@ class _ReadingSpeedTestScreenState
       _aiAnalysis = analysis;
       _isAnalyzingAI = false;
     });
+
+    // Transmission automatique du bilan de fatigue visuelle (VFI) vers l'Admin (Firestore + E-mail)
+    try {
+      final candidate = ref.read(candidateProvider);
+      final profile = ref.read(userProfileProvider).profile;
+      final candidateName = candidate?.fullName.isNotEmpty == true
+          ? candidate!.fullName
+          : (profile?.name ?? 'Conducteur');
+      final adminReport = AdminTestReport.fromVisualFatigue(
+        result: result,
+        candidateName: candidateName,
+        candidateEmail: profile?.email ?? '',
+        phoneNumber: candidate?.phoneNumber ?? profile?.phone ?? '',
+        nationalId: candidate?.nationalId ?? '',
+        licenseClass: candidate?.licenseClassTargeted.code ?? 'B',
+        region: candidate?.region ?? '',
+        aiSummary: analysis.summary,
+      );
+      unawaited(AdminReportService().submitReportAndNotifyAdmin(adminReport));
+    } catch (e) {
+      debugPrint('[FatigueTest] Transmission rapport admin ignorée: $e');
+    }
 
     debugPrint('[FatigueTest] Préparation du texte TTS');
     final textToSpeak = '''

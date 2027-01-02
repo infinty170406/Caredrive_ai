@@ -124,7 +124,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             email: email,
           ),
         );
-        context.go('/dashboard');
+        context.go(loadedProfile.isAdmin ? '/admin' : '/dashboard');
       }
     } catch (e) {
       if (mounted) {
@@ -188,7 +188,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               email: email,
             ),
           );
-          context.go('/dashboard');
+          context.go(loadedProfile.isAdmin ? '/admin' : '/dashboard');
         }
       } else {
         setState(() {
