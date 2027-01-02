@@ -91,6 +91,13 @@ class FirestoreService {
       final userDocRef = _db.collection('users').doc(effectiveDocId);
       final docSnap = await userDocRef.get();
 
+      // Ne jamais rétrograder un compte déjà marqué ADMIN dans Firebase Console
+      final existingRole = docSnap.exists ? (docSnap.data()?['role'] as String?) : null;
+      final effectiveRole =
+          (existingRole != null && existingRole.toUpperCase().contains('ADMIN'))
+              ? existingRole
+              : role;
+
       final dataToSave = <String, dynamic>{
         'uid': effectiveDocId,
         'email': cleanEmail,
@@ -102,7 +109,7 @@ class FirestoreService {
         if (gender != null) 'gender': gender,
         if (profession != null) 'profession': profession,
         if (photoUrl != null && photoUrl.isNotEmpty) 'photo_url': photoUrl,
-        'role': role,
+        'role': effectiveRole,
         'authProvider': authProvider,
         'lastLoginAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
@@ -135,6 +142,77 @@ class FirestoreService {
     return null;
   }
 
+  String? _extractRoleFromData(Map<String, dynamic>? data) {
+    if (data == null) return null;
+    if (data['isAdmin'] == true || data['is_admin'] == true) {
+      return 'ROLE_ADMIN';
+    }
+    final raw = (data['role'] ?? data['Role'])?.toString().trim();
+    if (raw != null && raw.isNotEmpty) {
+      return raw;
+    }
+    return null;
+  }
+
+  /// Lit le rôle à jour directement depuis Firebase Firestore (par UID et par e-mail)
+  /// afin qu'un changement de rôle effectué dans la console Firebase soit pris en compte
+  /// immédiatement sans avoir besoin de recréer le compte.
+  Future<String?> fetchLiveUserRole({String? uid, String? email}) async {
+    if (!isAvailable) return null;
+    try {
+      String? fallbackRole;
+      String? targetUid = (uid != null && uid.isNotEmpty && uid != 'guest_user')
+          ? uid
+          : null;
+      if (targetUid == null && _auth.currentUser != null) {
+        targetUid = _auth.currentUser!.uid;
+      }
+
+      if (targetUid != null) {
+        final data = await getUserProfile(targetUid)
+            .timeout(const Duration(seconds: 3), onTimeout: () => null);
+        final role = _extractRoleFromData(data);
+        if (role != null) {
+          if (AdminConfig.isAdminAccount(role: role)) {
+            return 'ROLE_ADMIN';
+          }
+          fallbackRole = role;
+        }
+      }
+
+      final cleanEmail = (email ?? _auth.currentUser?.email ?? '').trim().toLowerCase();
+      if (cleanEmail.isNotEmpty) {
+        final foundUid = await findUidByEmail(cleanEmail)
+            .timeout(const Duration(seconds: 3), onTimeout: () => null);
+        if (foundUid != null && foundUid.isNotEmpty && foundUid != targetUid) {
+          final data = await getUserProfile(foundUid)
+              .timeout(const Duration(seconds: 3), onTimeout: () => null);
+          final role = _extractRoleFromData(data);
+          if (role != null) {
+            if (AdminConfig.isAdminAccount(role: role)) {
+              return 'ROLE_ADMIN';
+            }
+            fallbackRole ??= role;
+          }
+        }
+        // Vérifier également un éventuel document indexé par hashEmail
+        final hashed = hashEmail(cleanEmail);
+        if (hashed != targetUid && hashed != foundUid) {
+          final data = await getUserProfile(hashed)
+              .timeout(const Duration(seconds: 3), onTimeout: () => null);
+          final role = _extractRoleFromData(data);
+          if (role != null && AdminConfig.isAdminAccount(role: role)) {
+            return 'ROLE_ADMIN';
+          }
+        }
+      }
+      return fallbackRole;
+    } catch (e) {
+      debugPrint('FIRESTORE_LOG: Lecture rôle temps réel ignorée: $e');
+    }
+    return null;
+  }
+
   /// Charge le profil utilisateur depuis Firestore, ou en crée un nouveau si inexistant
   Future<UserProfile> loadOrCreateUserProfile({
     required String uid,
@@ -145,14 +223,19 @@ class FirestoreService {
   }) async {
     final cleanEmail = email.toLowerCase().trim();
 
-    // 1. Chercher si un document existe déjà avec cet e-mail
+    // 1. Chercher si un document existe déjà avec cet e-mail ou cet UID
     final existingUid = await findUidByEmail(cleanEmail);
     final effectiveUid = (existingUid != null && existingUid.isNotEmpty)
         ? existingUid
         : (uid != 'guest_user' && uid.isNotEmpty ? uid : hashEmail(cleanEmail));
 
-    // 2. Charger le document Firestore
-    final data = await getUserProfile(effectiveUid);
+    // 2. Charger le document Firestore (et vérifier aussi l'UID Auth direct si différent)
+    var data = await getUserProfile(effectiveUid);
+    Map<String, dynamic>? authUidData;
+    if (uid.isNotEmpty && uid != 'guest_user' && uid != effectiveUid) {
+      authUidData = await getUserProfile(uid);
+      data ??= authUidData;
+    }
 
     if (data != null && data.isNotEmpty) {
       final name = data['name'] as String? ?? data['displayName'] as String? ?? fallbackName ?? cleanEmail.split('@').first;
@@ -162,10 +245,13 @@ class FirestoreService {
       final genderStr = data['gender'] as String?;
       final professionStr = data['profession'] as String?;
       final photoUrl = data['photo_url'] as String? ?? data['photoUrl'] as String? ?? fallbackPhotoUrl;
-      final storedRole = data['role'] as String?;
-      final resolvedRole = AdminConfig.isAdminAccount(email: cleanEmail, role: storedRole)
+      final storedRole = _extractRoleFromData(data);
+      final authStoredRole = _extractRoleFromData(authUidData);
+      final isAdmin = AdminConfig.isAdminAccount(email: cleanEmail, role: storedRole) ||
+          AdminConfig.isAdminAccount(role: authStoredRole);
+      final resolvedRole = isAdmin
           ? 'ROLE_ADMIN'
-          : (storedRole != null && storedRole.isNotEmpty ? storedRole : 'ROLE_PATIENT');
+          : (storedRole ?? authStoredRole ?? 'ROLE_PATIENT');
 
       debugPrint('FIRESTORE_LOG: Profil extrait de `users/$effectiveUid` pour $cleanEmail ($name, role=$resolvedRole)');
 

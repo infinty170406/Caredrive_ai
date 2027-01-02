@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/services/firestore_service.dart';
 import '../../../profile/domain/entities/user_profile.dart';
 import '../../../profile/presentation/providers/profile_provider.dart';
 import '../../../vision_test/presentation/providers/test_history_provider.dart';
@@ -116,12 +117,29 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     }
   }
 
-  void _navigateToDashboard(UserProfile profile) {
+  Future<void> _navigateToDashboard(UserProfile profile) async {
     if (_didNavigate || !mounted) return;
     _didNavigate = true;
-    final targetRoute = profile.isAdmin ? '/admin' : '/dashboard';
-    debugPrint('[CareDrive][Splash] Profile found, navigating to $targetRoute');
-    unawaited(ref.read(testHistoryProvider.notifier).loadFromFirestore(email: profile.email));
+    var effectiveProfile = profile;
+    try {
+      final liveRole = await FirestoreService().fetchLiveUserRole(
+        email: profile.email,
+      );
+      if (liveRole != null && liveRole != profile.role) {
+        effectiveProfile = profile.copyWith(role: liveRole);
+        ref
+            .read(userProfileProvider.notifier)
+            .setProfile(effectiveProfile);
+      }
+    } catch (e) {
+      debugPrint('[CareDrive][Splash] Live role sync skipped: $e');
+    }
+    if (!mounted) return;
+    final targetRoute = effectiveProfile.isAdmin ? '/admin' : '/dashboard';
+    debugPrint('[CareDrive][Splash] Profile found, navigating to $targetRoute (role=${effectiveProfile.role})');
+    if (!effectiveProfile.isAdmin) {
+      unawaited(ref.read(testHistoryProvider.notifier).loadFromFirestore(email: effectiveProfile.email));
+    }
     context.go(targetRoute);
   }
 

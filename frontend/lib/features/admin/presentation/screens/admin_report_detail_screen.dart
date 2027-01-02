@@ -4,13 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/desktop_adaptive_scaffold.dart';
 import '../../domain/entities/admin_test_report.dart';
 import '../providers/admin_reports_provider.dart';
+import 'admin_dashboard_screen.dart';
 
-/// Écran de consultation détaillée d'un rapport reçu côté Administrateur,
-/// avec téléchargement direct du PDF et renvoi par e-mail.
+/// Écran de consultation détaillée d'un rapport reçu côté Administrateur
+/// (thème sombre Console de Supervision, lecture seule + téléchargement PDF
+/// direct et renvoi par e-mail).
 class AdminReportDetailScreen extends ConsumerStatefulWidget {
   final AdminTestReport report;
 
@@ -31,13 +32,13 @@ class _AdminReportDetailScreenState
 
   Color get _statusColor {
     if (widget.report.isAlert || widget.report.verdictStatus == 'INAPTE') {
-      return AppColors.error;
+      return AdminPalette.crimson;
     }
     if (widget.report.verdictStatus == 'CONDITIONNEL' ||
         widget.report.verdictStatus.contains('MODÉR')) {
-      return const Color(0xFFD97706);
+      return AdminPalette.amber;
     }
-    return AppColors.mainGreen;
+    return AdminPalette.emerald;
   }
 
   Future<void> _downloadPdf() async {
@@ -51,8 +52,10 @@ class _AdminReportDetailScreenState
       final folder = file.parent.path.split(Platform.pathSeparator).last;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('PDF téléchargé dans $folder : ${file.uri.pathSegments.last}'),
-          backgroundColor: AppColors.mainGreen,
+          content: Text(
+            'PDF téléchargé dans $folder : ${file.uri.pathSegments.last}',
+          ),
+          backgroundColor: AdminPalette.emerald,
           behavior: SnackBarBehavior.floating,
           action: SnackBarAction(
             label: 'Ouvrir',
@@ -71,7 +74,7 @@ class _AdminReportDetailScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Échec du téléchargement PDF : $e'),
-          backgroundColor: AppColors.error,
+          backgroundColor: AdminPalette.crimson,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -96,7 +99,7 @@ class _AdminReportDetailScreenState
                 : 'Impossible d\'envoyer l\'e-mail : ${res.error ?? "vérifiez la connexion"}',
           ),
           backgroundColor:
-              res.isRealEmailSent ? AppColors.mainGreen : AppColors.error,
+              res.isRealEmailSent ? AdminPalette.emerald : AdminPalette.crimson,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -112,270 +115,298 @@ class _AdminReportDetailScreenState
     final dateStr =
         '${two(r.createdAt.day)}/${two(r.createdAt.month)}/${r.createdAt.year} à ${two(r.createdAt.hour)}:${two(r.createdAt.minute)}';
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.primaryNavy,
-        foregroundColor: Colors.white,
-        title: Text(
-          'Rapport — ${r.candidateName}',
-          overflow: TextOverflow.ellipsis,
+    return Theme(
+      data: ThemeData.dark(useMaterial3: true).copyWith(
+        scaffoldBackgroundColor: AdminPalette.canvas,
+        colorScheme: const ColorScheme.dark(
+          primary: AdminPalette.accent,
+          surface: AdminPalette.surface,
+          error: AdminPalette.crimson,
         ),
       ),
-      body: SafeArea(
-        child: DesktopCenteredContent(
-          maxWidth: 900,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Carte Verdict Principal
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: _statusColor.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: _statusColor.withValues(alpha: 0.45),
-                      width: 1.5,
+      child: Scaffold(
+        backgroundColor: AdminPalette.canvas,
+        appBar: AppBar(
+          backgroundColor: AdminPalette.sidebar,
+          foregroundColor: AdminPalette.textPrimary,
+          surfaceTintColor: Colors.transparent,
+          bottom: const PreferredSize(
+            preferredSize: Size.fromHeight(1),
+            child: Divider(height: 1, color: AdminPalette.border),
+          ),
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                r.candidateName,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AdminPalette.textPrimary,
+                ),
+              ),
+              const Text(
+                'Consultation de rapport • Lecture seule',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: AdminPalette.accent,
+                ),
+              ),
+            ],
+          ),
+        ),
+        body: SafeArea(
+          child: DesktopCenteredContent(
+            maxWidth: 920,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Carte Verdict Principal
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: _statusColor.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: _statusColor.withValues(alpha: 0.5),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 28,
+                          backgroundColor:
+                              _statusColor.withValues(alpha: 0.18),
+                          child: Icon(
+                            r.isAlert
+                                ? Icons.warning_amber_rounded
+                                : Icons.verified_rounded,
+                            color: _statusColor,
+                            size: 30,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                r.reportTypeLabel.toUpperCase(),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  letterSpacing: 0.6,
+                                  fontWeight: FontWeight.w600,
+                                  color: AdminPalette.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Verdict : ${r.verdictStatus} (${r.overallScore.round()}%)',
+                                style: TextStyle(
+                                  fontFamily: 'Poppins',
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.bold,
+                                  color: _statusColor,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Reçu le $dateStr • ID ${r.id}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AdminPalette.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  child: Row(
+                  const SizedBox(height: 18),
+
+                  // Identité du Conducteur
+                  _sectionCard(
+                    title: 'Informations du conducteur',
+                    icon: Icons.badge_outlined,
                     children: [
-                      CircleAvatar(
-                        radius: 28,
-                        backgroundColor: _statusColor.withValues(alpha: 0.16),
-                        child: Icon(
-                          r.isAlert
-                              ? Icons.warning_amber_rounded
-                              : Icons.verified_rounded,
-                          color: _statusColor,
-                          size: 30,
+                      _infoRow('Nom complet', r.candidateName),
+                      _infoRow('Classe de permis', r.licenseClass),
+                      if (r.candidateEmail.isNotEmpty)
+                        _infoRow('E-mail', r.candidateEmail),
+                      if (r.phoneNumber.isNotEmpty)
+                        _infoRow('Téléphone', r.phoneNumber),
+                      if (r.nationalId.isNotEmpty)
+                        _infoRow('Pièce d\'identité / CNI', r.nationalId),
+                      if (r.region.isNotEmpty)
+                        _infoRow('Localisation', r.region),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Résultats cliniques mesurés
+                  _sectionCard(
+                    title: 'Résultats cliniques mesurés',
+                    icon: Icons.biotech_outlined,
+                    children: [
+                      if (r.scoreOD != null)
+                        _infoRow('Acuité Visuelle OD',
+                            '${r.scoreOD!.toStringAsFixed(1)} / 10'),
+                      if (r.scoreOG != null)
+                        _infoRow('Acuité Visuelle OG',
+                            '${r.scoreOG!.toStringAsFixed(1)} / 10'),
+                      if (r.visualFieldODDeg != null)
+                        _infoRow('Champ Visuel OD', '${r.visualFieldODDeg}°'),
+                      if (r.visualFieldOGDeg != null)
+                        _infoRow('Champ Visuel OG', '${r.visualFieldOGDeg}°'),
+                      if (r.colorVisionSummary != null)
+                        _infoRow('Vision des couleurs', r.colorVisionSummary!),
+                      if (r.glareRecoverySeconds != null)
+                        _infoRow('Éblouissement (TR)',
+                            '${r.glareRecoverySeconds!.toStringAsFixed(1)} s'),
+                      if (r.fatigueIndex != null)
+                        _infoRow('Indice de Fatigue (VFI)',
+                            '${r.fatigueIndex!.toStringAsFixed(1)} %'),
+                      if (r.cffHz != null)
+                        _infoRow('Seuil CFF (Fusion)',
+                            '${r.cffHz!.toStringAsFixed(1)} Hz'),
+                      if (r.minContrastPercent != null)
+                        _infoRow('Contraste minimum',
+                            '${r.minContrastPercent!.toStringAsFixed(0)} %'),
+                      if (r.wordsPerMinute != null)
+                        _infoRow('Vitesse de lecture',
+                            '${r.wordsPerMinute!.toStringAsFixed(0)} mots/min'),
+                    ],
+                  ),
+
+                  if (r.verdictDetails.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    _sectionCard(
+                      title: 'Détails & observations réglementaires',
+                      icon: Icons.gavel_rounded,
+                      children: [
+                        for (final line in r.verdictDetails)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Text(
+                              line,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                height: 1.45,
+                                color: AdminPalette.textPrimary,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+
+                  // Actions d'export / transmission
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _isResendingEmail ? null : _resendEmail,
+                          icon: _isResendingEmail
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AdminPalette.accent,
+                                  ),
+                                )
+                              : const Icon(Icons.email_outlined),
+                          label: const Text('Renvoyer par e-mail'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AdminPalette.accent,
+                            side: const BorderSide(color: AdminPalette.accent),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 16),
+                      const SizedBox(width: 12),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              r.reportTypeLabel,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textSecondary,
-                              ),
+                        child: ElevatedButton.icon(
+                          onPressed: _isDownloading ? null : _downloadPdf,
+                          icon: _isDownloading
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AdminPalette.canvas,
+                                  ),
+                                )
+                              : const Icon(Icons.download_rounded),
+                          label: const Text(
+                            'Télécharger PDF',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AdminPalette.accent,
+                            foregroundColor: AdminPalette.canvas,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Verdict : ${r.verdictStatus} (${r.overallScore.round()}%)',
-                              style: TextStyle(
-                                fontFamily: 'Poppins',
-                                fontSize: 19,
-                                fontWeight: FontWeight.bold,
-                                color: _statusColor,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Reçu le $dateStr • ID ${r.id}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 18),
-
-                // Identité du Conducteur
-                Card(
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Informations du conducteur',
-                          style: TextStyle(
-                            fontFamily: 'Poppins',
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.primaryNavy,
-                          ),
-                        ),
-                        const Divider(height: 20),
-                        _infoRow('Nom complet', r.candidateName),
-                        _infoRow('Classe de permis', r.licenseClass),
-                        if (r.candidateEmail.isNotEmpty)
-                          _infoRow('E-mail', r.candidateEmail),
-                        if (r.phoneNumber.isNotEmpty)
-                          _infoRow('Téléphone', r.phoneNumber),
-                        if (r.nationalId.isNotEmpty)
-                          _infoRow('Pièce d\'identité / CNI', r.nationalId),
-                        if (r.region.isNotEmpty)
-                          _infoRow('Localisation', r.region),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // Résultats cliniques mesurés
-                Card(
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Résultats mesurés',
-                          style: TextStyle(
-                            fontFamily: 'Poppins',
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.primaryNavy,
-                          ),
-                        ),
-                        const Divider(height: 20),
-                        if (r.scoreOD != null)
-                          _infoRow('Acuité Visuelle OD',
-                              '${r.scoreOD!.toStringAsFixed(1)} / 10'),
-                        if (r.scoreOG != null)
-                          _infoRow('Acuité Visuelle OG',
-                              '${r.scoreOG!.toStringAsFixed(1)} / 10'),
-                        if (r.visualFieldODDeg != null)
-                          _infoRow(
-                              'Champ Visuel OD', '${r.visualFieldODDeg}°'),
-                        if (r.visualFieldOGDeg != null)
-                          _infoRow(
-                              'Champ Visuel OG', '${r.visualFieldOGDeg}°'),
-                        if (r.colorVisionSummary != null)
-                          _infoRow('Vision des couleurs', r.colorVisionSummary!),
-                        if (r.glareRecoverySeconds != null)
-                          _infoRow('Éblouissement (TR)',
-                              '${r.glareRecoverySeconds!.toStringAsFixed(1)} s'),
-                        if (r.fatigueIndex != null)
-                          _infoRow('Indice de Fatigue (VFI)',
-                              '${r.fatigueIndex!.toStringAsFixed(1)} %'),
-                        if (r.cffHz != null)
-                          _infoRow('Seuil CFF (Fusion)',
-                              '${r.cffHz!.toStringAsFixed(1)} Hz'),
-                        if (r.minContrastPercent != null)
-                          _infoRow('Contraste minimum',
-                              '${r.minContrastPercent!.toStringAsFixed(0)} %'),
-                        if (r.wordsPerMinute != null)
-                          _infoRow('Vitesse de lecture',
-                              '${r.wordsPerMinute!.toStringAsFixed(0)} mots/min'),
-                      ],
-                    ),
-                  ),
-                ),
-
-                if (r.verdictDetails.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  Card(
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16)),
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Détails & observations réglementaires',
-                            style: TextStyle(
-                              fontFamily: 'Poppins',
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primaryNavy,
-                            ),
-                          ),
-                          const Divider(height: 20),
-                          for (final line in r.verdictDetails)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: Text(
-                                line,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  height: 1.4,
-                                  color: AppColors.textDark,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
+                  const SizedBox(height: 24),
                 ],
-                const SizedBox(height: 24),
-
-                // Actions Admin
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _isResendingEmail ? null : _resendEmail,
-                        icon: _isResendingEmail
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.email_outlined),
-                        label: const Text('Renvoyer par e-mail'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.primaryNavy,
-                          side: const BorderSide(color: AppColors.primaryNavy),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: _isDownloading ? null : _downloadPdf,
-                        icon: _isDownloading
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Icon(Icons.download_rounded),
-                        label: const Text('Télécharger PDF'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primaryNavy,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-              ],
+              ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _sectionCard({
+    required String title,
+    required IconData icon,
+    required List<Widget> children,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AdminPalette.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AdminPalette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: AdminPalette.accent, size: 18),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: AdminPalette.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const Divider(color: AdminPalette.border, height: 22),
+          ...children,
+        ],
       ),
     );
   }
@@ -390,7 +421,7 @@ class _AdminReportDetailScreenState
             label,
             style: const TextStyle(
               fontSize: 13,
-              color: AppColors.textSecondary,
+              color: AdminPalette.textSecondary,
             ),
           ),
           const SizedBox(width: 12),
@@ -401,7 +432,7 @@ class _AdminReportDetailScreenState
               style: const TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.bold,
-                color: AppColors.textMain,
+                color: AdminPalette.textPrimary,
               ),
             ),
           ),

@@ -18,25 +18,30 @@ void main() {
   });
 
   group('AdminConfig & UserProfile role', () {
-    test('identifies ROLE_ADMIN and admin@caredrive.cm as admin', () {
+    test('identifies ROLE_ADMIN, admin and admin@caredrive.cm as admin', () {
       expect(AdminConfig.isAdminAccount(role: 'ROLE_ADMIN'), isTrue);
+      expect(AdminConfig.isAdminAccount(role: 'admin'), isTrue);
+      expect(AdminConfig.isAdminAccount(role: 'ADMIN'), isTrue);
       expect(AdminConfig.isAdminAccount(email: 'admin@caredrive.cm'), isTrue);
       expect(
         AdminConfig.isAdminAccount(email: 'conducteur@gmail.com', role: 'ROLE_PATIENT'),
         isFalse,
       );
 
-      const adminProfile = UserProfile(
+      const driverProfile = UserProfile(
         name: 'Dr Admin',
         gender: Gender.homme,
         profession: Profession.taxi,
-        email: 'admin@caredrive.cm',
-        role: 'ROLE_ADMIN',
+        email: 'dr.admin@example.com',
+        role: 'ROLE_PATIENT',
       );
-      expect(adminProfile.isAdmin, isTrue);
+      expect(driverProfile.isAdmin, isFalse);
 
-      final roundTrip = UserProfile.fromJson(adminProfile.toJson());
-      expect(roundTrip.role, 'ROLE_ADMIN');
+      final promotedAdmin = driverProfile.copyWith(role: 'admin');
+      expect(promotedAdmin.isAdmin, isTrue);
+
+      final roundTrip = UserProfile.fromJson(promotedAdmin.toJson());
+      expect(roundTrip.role, 'admin');
       expect(roundTrip.isAdmin, isTrue);
     });
   });
@@ -147,7 +152,7 @@ void main() {
   });
 
   group('AdminDashboardScreen widget', () {
-    testWidgets('displays received reports, KPIs and filter chips', (tester) async {
+    testWidgets('displays read-only Supervision Console with 3 tabs and no driver exam UI', (tester) async {
       tester.view.physicalSize = const Size(420, 840);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -195,12 +200,57 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Espace Administrateur'), findsOneWidget);
+      // Console dédiée lecture seule : pas de boutons conducteur / examen
+      expect(find.text('Console Administrateur'), findsOneWidget);
+      expect(find.text('EN DIRECT'), findsOneWidget);
+      expect(find.text('Vue Conducteur'), findsNothing);
+      expect(find.text('Commencer un Examen Visuel'), findsNothing);
+
+      // Onglet Rapports
       expect(find.text('Ange Auscarine'), findsOneWidget);
       expect(find.text('Marc Ndongo'), findsOneWidget);
       expect(find.text('APTE'), findsOneWidget);
       expect(find.text('ÉLEVÉE'), findsOneWidget);
       expect(find.text('E-mail envoyé'), findsOneWidget);
+
+      // Onglet Statistiques
+      await tester.tap(find.text('Statistiques'));
+      await tester.pumpAndSettle();
+      expect(find.text('Répartition des verdicts'), findsOneWidget);
+      expect(find.text('Alertes médicales prioritaires (1)'), findsOneWidget);
+
+      // Onglet Supervision
+      await tester.tap(find.text('Supervision'));
+      await tester.pumpAndSettle();
+      expect(find.text('Réception automatique des rapports'), findsOneWidget);
+      expect(
+        find.text('Se déconnecter de l\'espace Administrateur'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('displays desktop Supervision sidebar on wide screens', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            adminReportsStreamProvider.overrideWith(
+              (ref) => Stream.value(const []),
+            ),
+          ],
+          child: const MaterialApp(home: AdminDashboardScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('CareDrive Admin'), findsOneWidget);
+      expect(find.text('MODE VISUALISATION'), findsOneWidget);
+      expect(find.text('Rapports reçus'), findsAtLeastNWidgets(1));
+      expect(find.text('Vue Conducteur'), findsNothing);
     });
   });
 }
